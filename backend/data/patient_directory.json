@@ -1,0 +1,15 @@
+{
+  "_default_email": "ashish.kumar@maqsoftware.com",
+  "patients": {
+    "PATIENT_01_KNEE_PERFECT": "ashish.kumar@maqsoftware.com",
+    "PATIENT_02_KNEE_MISSING": "ashish.kumar@maqsoftware.com",
+    "PATIENT_03_SPINE_PERFECT": "ashish.kumar@maqsoftware.com",
+    "PATIENT_04_SPINE_MISSING": "ashish.kumar@maqsoftware.com",
+    "PATIENT_05_CHEST_PERFECT": "ashish.kumar@maqsoftware.com",
+    "PATIENT_06_CHEST_MISSING": "ashish.kumar@maqsoftware.com",
+    "PATIENT_07_SURGERY_PERFECT": "ashish.kumar@maqsoftware.com",
+    "PATIENT_08_SURGERY_MISSING": "ashish.kumar@maqsoftware.com",
+    "PATIENT_09_PT_PERFECT": "ashish.kumar@maqsoftware.com",
+    "PATIENT_10_PT_MISSING": "ashish.kumar@maqsoftware.com"
+  }
+}

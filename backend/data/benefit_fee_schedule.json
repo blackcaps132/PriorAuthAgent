@@ -1,0 +1,137 @@
+{
+  "_comment": "Simulated Payer Contracted Fee Schedule & Real-Time EDI 271 Patient Benefit Accumulators. Hot-reloaded on every request.",
+  "procedures": {
+    "PROC_001": {
+      "code": "73221",
+      "name": "MRI Knee",
+      "base_allowed_amount": 650.00,
+      "fee_schedule_code": "FS-RAD-73221",
+      "service_category": "Diagnostic Radiology"
+    },
+    "PROC_002": {
+      "code": "72148",
+      "name": "MRI Lumbar Spine",
+      "base_allowed_amount": 850.00,
+      "fee_schedule_code": "FS-RAD-72148",
+      "service_category": "Diagnostic Radiology"
+    },
+    "PROC_003": {
+      "code": "71250",
+      "name": "CT Chest",
+      "base_allowed_amount": 450.00,
+      "fee_schedule_code": "FS-RAD-71250",
+      "service_category": "Diagnostic Imaging"
+    },
+    "PROC_004": {
+      "code": "27447",
+      "name": "Knee Replacement",
+      "base_allowed_amount": 15800.00,
+      "fee_schedule_code": "FS-SURG-27447",
+      "service_category": "Inpatient / Outpatient Orthopedic Surgery"
+    },
+    "PROC_005": {
+      "code": "97110",
+      "name": "Physical Therapy",
+      "base_allowed_amount": 220.00,
+      "fee_schedule_code": "FS-THER-97110",
+      "service_category": "Rehabilitative Therapy"
+    },
+    "_default": {
+      "code": "99999",
+      "name": "Medical Procedure",
+      "base_allowed_amount": 550.00,
+      "fee_schedule_code": "FS-STD-2026",
+      "service_category": "Outpatient Medical Service"
+    }
+  },
+  "payers": {
+    "PAYER_001": {
+      "name": "HealthFirst",
+      "plan_name": "HealthFirst Commercial PPO Gold",
+      "rate_multiplier": 1.0,
+      "deductible_remaining": 150.00,
+      "copay": 25.00,
+      "coinsurance_rate": 0.20,
+      "out_of_pocket_max": 3500.00,
+      "remaining_out_of_pocket_max": 2850.00,
+      "in_network": true
+    },
+    "PAYER_002": {
+      "name": "CarePlus",
+      "plan_name": "CarePlus Medicare Advantage HMO",
+      "rate_multiplier": 0.90,
+      "deductible_remaining": 100.00,
+      "copay": 20.00,
+      "coinsurance_rate": 0.15,
+      "out_of_pocket_max": 2500.00,
+      "remaining_out_of_pocket_max": 1800.00,
+      "in_network": true
+    },
+    "PAYER_003": {
+      "name": "SecureHealth",
+      "plan_name": "SecureHealth Select EPO",
+      "rate_multiplier": 1.05,
+      "deductible_remaining": 250.00,
+      "copay": 30.00,
+      "coinsurance_rate": 0.20,
+      "out_of_pocket_max": 4000.00,
+      "remaining_out_of_pocket_max": 3100.00,
+      "in_network": true
+    },
+    "PAYER_004": {
+      "name": "MediChoice",
+      "plan_name": "MediChoice Medicaid MCO",
+      "rate_multiplier": 0.80,
+      "deductible_remaining": 0.00,
+      "copay": 0.00,
+      "coinsurance_rate": 0.05,
+      "out_of_pocket_max": 1000.00,
+      "remaining_out_of_pocket_max": 900.00,
+      "in_network": true
+    },
+    "PAYER_005": {
+      "name": "PrimeCare",
+      "plan_name": "PrimeCare High-Deductible Health Plan",
+      "rate_multiplier": 1.10,
+      "deductible_remaining": 500.00,
+      "copay": 0.00,
+      "coinsurance_rate": 0.20,
+      "out_of_pocket_max": 5000.00,
+      "remaining_out_of_pocket_max": 3800.00,
+      "in_network": true
+    },
+    "PAYER_006": {
+      "name": "Aetna",
+      "plan_name": "Aetna Open Choice PPO",
+      "rate_multiplier": 1.0,
+      "deductible_remaining": 175.00,
+      "copay": 30.00,
+      "coinsurance_rate": 0.20,
+      "out_of_pocket_max": 3500.00,
+      "remaining_out_of_pocket_max": 2700.00,
+      "in_network": true
+    },
+    "PAYER_007": {
+      "name": "Aetna Spine",
+      "plan_name": "Aetna Premier Spine & Ortho PPO",
+      "rate_multiplier": 1.08,
+      "deductible_remaining": 220.00,
+      "copay": 35.00,
+      "coinsurance_rate": 0.15,
+      "out_of_pocket_max": 4200.00,
+      "remaining_out_of_pocket_max": 3200.00,
+      "in_network": true
+    },
+    "_default": {
+      "name": "Standard Insurance Plan",
+      "plan_name": "Standard Commercial PPO",
+      "rate_multiplier": 1.0,
+      "deductible_remaining": 150.00,
+      "copay": 25.00,
+      "coinsurance_rate": 0.20,
+      "out_of_pocket_max": 3000.00,
+      "remaining_out_of_pocket_max": 2500.00,
+      "in_network": true
+    }
+  }
+}
