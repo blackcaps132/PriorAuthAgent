@@ -6,6 +6,7 @@ import { Search, X, Plus, FileText, ChevronRight, ChevronDown, Check, User, Buil
 import { StatusBadge } from '../components/StatusBadge';
 import { TableSkeleton } from '../components/Skeleton';
 import { ToastNotification, type ToastMessage } from '../components/ConfirmDialog';
+import { CopyButton } from '../components/CopyButton';
 import { formatPatientShort, formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../utils/clinicalLabels';
 
 interface PatientOption {
@@ -262,8 +263,9 @@ export default function CaseList() {
                 {filtered.map(c => (
                   <tr key={c.case_id} className="hover:bg-slate-50/80 transition-colors group cursor-pointer" onClick={() => navigate(`/cases/${c.case_id}`)}>
                     <td className="px-6 py-4">
-                      <div className="text-slate-900 font-mono font-bold text-xs group-hover:text-blue-600">
-                        {c.case_id}
+                      <div className="flex items-center gap-1.5 text-slate-900 font-mono font-bold text-xs group-hover:text-blue-600">
+                        <span>{c.case_id}</span>
+                        <CopyButton text={c.case_id} size="xs" variant="ghost" title="Copy Case ID" />
                       </div>
                     </td>
                     <td className="px-6 py-4">

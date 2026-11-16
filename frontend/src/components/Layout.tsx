@@ -69,7 +69,7 @@ export function Sidebar() {
   });
 
   return (
-    <div className="w-64 bg-[#0B1120] text-white flex flex-col h-screen fixed top-0 left-0 border-r border-slate-800/50 z-20">
+    <aside className="w-64 bg-[#0B1120] text-white flex flex-col h-screen fixed top-0 left-0 border-r border-slate-800/50 z-20 no-print print:hidden">
       <div className="p-5 flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
@@ -136,7 +136,7 @@ export function Sidebar() {
           </div>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }
 
@@ -219,7 +219,7 @@ export function Header() {
   }, []);
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 flex items-center px-6 justify-between sticky top-0 z-30 ml-64 shadow-sm">
+    <header className="h-16 bg-white border-b border-slate-200 flex items-center px-6 justify-between sticky top-0 z-30 w-full shadow-xs no-print print:hidden">
       {/* Functional Search Bar */}
       <div ref={searchRef} className="relative w-96">
         <div className="flex items-center bg-slate-50 hover:bg-slate-100/80 rounded-lg px-3 py-1.5 border border-slate-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all">
@@ -430,11 +430,11 @@ export function Header() {
 
 export default function Layout() {
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-900">
+    <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-900 print:bg-white print:block">
       <Sidebar />
-      <div className="flex-1 flex flex-col w-full pl-64">
+      <div className="flex-1 flex flex-col w-full pl-64 print:pl-0 print:block">
         <Header />
-        <main className="flex-1 p-8 max-w-7xl mx-auto w-full">
+        <main className="flex-1 p-8 max-w-7xl mx-auto w-full print:p-0 print:max-w-none print:w-full print:block">
           <Outlet />
         </main>
       </div>

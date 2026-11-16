@@ -13,8 +13,9 @@ import { AuditTimeline } from './CaseDetailPanels/AuditTimeline';
 import { StatusBadge } from '../components/StatusBadge';
 import { CaseDetailSkeleton } from '../components/Skeleton';
 import { Stepper, type Step } from '../components/Stepper';
-import { RefreshCcw, AlertCircle } from 'lucide-react';
+import { RefreshCcw, AlertCircle, Printer } from 'lucide-react';
 import { cn } from '../components/Layout';
+import { CopyButton } from '../components/CopyButton';
 import { formatPatientLabel, formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../utils/clinicalLabels';
 
 const STEP_COUNT = 6;
@@ -192,15 +193,29 @@ export default function CaseDetail() {
     { id: 'audit', label: 'Audit Trail' },
   ];
 
+  const handleResolveGate = () => {
+    let target = 'overview';
+    if (workflow.current_stage === 'intake_node') target = 'intake';
+    else if (workflow.current_stage === 'human_packet_review_gate') target = 'packet';
+    else if (workflow.current_stage === 'human_evidence_gate') target = 'evidence';
+    else if (workflow.current_stage === 'wait_for_insurer_gate') target = 'decision';
+    else if (workflow.current_stage === 'human_appeal_review_gate') target = 'appeal';
+    else if (workflow.current_stage === 'human_cost_review_gate') target = 'cost';
+    setActiveTab(target);
+  };
+
   return (
-    <div className="space-y-6 pb-24 max-w-6xl mx-auto">
-      {/* Case Header Sticky */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 sticky top-20 z-10 overflow-hidden">
+    <div className="space-y-6 pb-24 max-w-6xl mx-auto print:space-y-0 print:pb-0 print:max-w-none print:w-full">
+      {/* Case Header Card (Static Top Overview) */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden no-print">
         <div className="p-6">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-3 mb-1">
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{id}</h1>
+              <div className="flex items-center gap-3 mb-1 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight font-mono">{id}</h1>
+                  <CopyButton text={id} size="sm" variant="badge" label="Copy ID" />
+                </div>
                 <StatusBadge status={workflow.human_action_required ? 'REVIEW_REQUIRED' : workflow.workflow_status} size="md" />
                 {summary.insurer?.is_reconsideration_pending ? (
                   <StatusBadge status="APPEAL_SUBMITTED" size="md" />
@@ -213,8 +228,9 @@ export default function CaseDetail() {
               <div className="flex flex-wrap gap-8 text-sm mt-5">
                 <div>
                   <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Patient</span>
-                  <span className="font-semibold text-slate-800 flex items-center gap-2">
+                  <span className="font-semibold text-slate-800 flex items-center gap-1.5">
                     {formatPatientLabel(summary.patient.patient_id)}
+                    <CopyButton text={summary.patient.patient_id} size="xs" variant="ghost" title="Copy Patient ID" />
                   </span>
                 </div>
                 <div>
@@ -225,13 +241,40 @@ export default function CaseDetail() {
                   <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Procedure</span>
                   <span className="font-semibold text-slate-800">{formatProcedureLabel(summary.request.procedure_id)}</span>
                 </div>
+                {summary.patient?.member_id && (
+                  <div>
+                    <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Member ID</span>
+                    <span className="font-mono font-semibold text-slate-800 flex items-center gap-1">
+                      {summary.patient.member_id}
+                      <CopyButton text={summary.patient.member_id} size="xs" variant="ghost" title="Copy Member ID" />
+                    </span>
+                  </div>
+                )}
+                {summary.request?.provider_npi && (
+                  <div>
+                    <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Provider NPI</span>
+                    <span className="font-mono font-semibold text-slate-800 flex items-center gap-1">
+                      {summary.request.provider_npi}
+                      <CopyButton text={summary.request.provider_npi} size="xs" variant="ghost" title="Copy Provider NPI" />
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
             
-            <div className="text-right">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
+                title="Print or Export Case Summary"
+              >
+                <Printer size={16} className="text-slate-500" />
+                <span>Print</span>
+              </button>
               <button 
                 onClick={fetchState}
-                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors"
+                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <RefreshCcw size={16} className={loading ? "animate-spin" : ""} /> Refresh
               </button>
@@ -246,7 +289,7 @@ export default function CaseDetail() {
       </div>
 
       {workflow.human_action_required && (
-        <div className="bg-amber-50/90 border border-amber-300 ring-1 ring-amber-400/25 p-5 rounded-xl flex items-start gap-4 shadow-sm">
+        <div className="bg-amber-50/90 border border-amber-300 ring-1 ring-amber-400/25 p-5 rounded-xl flex items-start gap-4 shadow-sm no-print">
           <div className="relative mt-0.5 shrink-0">
             <AlertCircle className="text-amber-600" size={24} />
             <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
@@ -262,16 +305,7 @@ export default function CaseDetail() {
               The AI workflow has paused and requires human intervention at the <strong>{formatStageLabel(workflow.current_stage)}</strong> stage.
             </div>
             <button 
-              onClick={() => {
-                let target = 'overview';
-                if (workflow.current_stage === 'intake_node') target = 'intake';
-                else if (workflow.current_stage === 'human_packet_review_gate') target = 'packet';
-                else if (workflow.current_stage === 'human_evidence_gate') target = 'evidence';
-                else if (workflow.current_stage === 'wait_for_insurer_gate') target = 'decision';
-                else if (workflow.current_stage === 'human_appeal_review_gate') target = 'appeal';
-                else if (workflow.current_stage === 'human_cost_review_gate') target = 'cost';
-                setActiveTab(target);
-              }}
+              onClick={handleResolveGate}
               className="mt-3 text-amber-900 bg-amber-200/80 hover:bg-amber-200 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors border border-amber-300 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
             >
               Resolve Review Gate &rarr;
@@ -280,18 +314,65 @@ export default function CaseDetail() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="border-b border-slate-200">
-        <nav className="flex space-x-8 overflow-x-auto px-2" aria-label="Tabs">
+      {/* Persistent Sticky Case Context & Tabs Bar */}
+      <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-sm px-4 pt-3 pb-1 no-print transition-all">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
+          {/* Left Context: Patient, Case, Payer, Status */}
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+            <div className="flex items-center gap-1 font-mono font-bold text-slate-900 text-sm">
+              <span>{id}</span>
+              <CopyButton text={id} size="xs" variant="ghost" title="Copy Case ID" />
+            </div>
+            <span className="text-slate-300">&bull;</span>
+            <div className="text-xs font-semibold text-slate-800 truncate">
+              {formatPatientLabel(summary.patient.patient_id)}
+            </div>
+            <span className="text-slate-300 hidden md:inline">&bull;</span>
+            <div className="text-xs text-slate-500 hidden md:flex items-center gap-1 truncate">
+              <span className="text-slate-700 font-medium">{formatPayerLabel(summary.request.payer_id)}</span>
+              <span>/</span>
+              <span className="text-slate-700 font-medium">{formatProcedureLabel(summary.request.procedure_id)}</span>
+            </div>
+            <div className="ml-1">
+              <StatusBadge status={workflow.human_action_required ? 'REVIEW_REQUIRED' : workflow.workflow_status} size="sm" />
+            </div>
+          </div>
+
+          {/* Right Context Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            {workflow.human_action_required && (
+              <button
+                type="button"
+                onClick={handleResolveGate}
+                className="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-md shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <AlertCircle size={13} />
+                <span>Resolve Gate</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={fetchState}
+              className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Refresh Case State"
+            >
+              <RefreshCcw size={12} className={loading ? "animate-spin" : ""} />
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sticky Tabs Navigation */}
+        <nav className="flex space-x-6 overflow-x-auto pt-1 scrollbar-none" aria-label="Tabs">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors",
+                "whitespace-nowrap py-2.5 px-1 border-b-2 font-semibold text-xs tracking-wide transition-colors cursor-pointer",
                 activeTab === tab.id
                   ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                  : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
               )}
             >
               {tab.label}

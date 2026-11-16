@@ -136,7 +136,8 @@ def get_packet(
         for key in section_order
         if letter.get(key)
     )
-    if letter.get("warning_label"):
+    is_approved = pkt.human_review_status == "APPROVED" or pkt.packet_status == "APPROVED"
+    if letter.get("warning_label") and not is_approved:
         rendered_letter = f"{letter['warning_label']}\n\n{rendered_letter}" if rendered_letter else letter["warning_label"]
 
     evidence_summary = submission.get("evidence_summary", [])

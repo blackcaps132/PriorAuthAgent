@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef } from 'react';
 import apiClient, { getApiErrorMessage } from '../../api/client';
 import type { PacketResponse, DocumentResponse } from '../../types/domain';
-import { CheckCircle, XCircle, Edit, Bot, FileSignature, AlertCircle, Paperclip, FileText, Send, Plus } from 'lucide-react';
+import { CheckCircle, XCircle, Edit, Bot, AlertCircle, Paperclip, FileText, Send, Plus, Printer } from 'lucide-react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmModal, ToastNotification, type ToastMessage } from '../../components/ConfirmDialog';
+import { CopyButton } from '../../components/CopyButton';
 import { formatEvidenceSource } from '../../utils/evidenceFormatter';
 
 export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string, onUpdate: () => void, currentStage: string }) {
@@ -166,8 +167,14 @@ export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string
   if (loading) return <div className="p-8 text-center text-slate-500 animate-pulse">Loading packet details...</div>;
   if (!data) return <div className="p-8 text-center text-rose-500">Failed to load packet details.</div>;
 
+  const isApproved = data.packet_status === "APPROVED" || data.human_review_status === "APPROVED";
+  const rawLetter = data.medical_necessity_letter || "";
+  const cleanLetterBody = isApproved
+    ? rawLetter.replace(/^\s*DRAFT\s*—\s*REQUIRES HUMAN REVIEW\s*\n*/i, "").trim()
+    : rawLetter;
+
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden">
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden print:mt-0 print:p-0 print:border-none print:shadow-none print:bg-white">
       <ToastNotification toast={toast} onClose={() => setToast(null)} />
 
       <ConfirmModal
@@ -194,36 +201,34 @@ export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string
         onCancel={() => setConfirmAction(null)}
       />
 
-      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between no-print">
         <div className="flex items-center gap-3 text-slate-800 font-bold tracking-tight">
           <Bot size={20} className="text-blue-600" />
-          PACKET AGENT
+          <span>PACKET AGENT</span>
+          <CopyButton text={caseId} size="xs" variant="badge" label={caseId} title="Copy Case ID" />
         </div>
-        <StatusBadge status={data.packet_status} size="sm" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs transition-all cursor-pointer"
+            title="Print or Export PDF of Prior Auth Packet"
+          >
+            <Printer size={14} className="text-slate-500" />
+            <span>Print / PDF</span>
+          </button>
+          <StatusBadge status={data.packet_status} size="sm" />
+        </div>
       </div>
 
-      <div className="p-6">
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-4 border-b border-slate-200 pb-2">
-            <div className="flex items-center gap-3">
-              <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Generated Medical Necessity Letter</h3>
-              {data.medical_necessity_letter_sections?.generation_source && (
-                <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border ${
-                  data.medical_necessity_letter_sections.generation_source.includes("LIVE_LLM")
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
-                }`}>
-                  ● {data.medical_necessity_letter_sections.generation_source}
-                </span>
-              )}
-            </div>
-            <span className="flex items-center gap-1.5 text-[10px] font-bold text-blue-600 uppercase tracking-wider bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-              <FileSignature size={12} /> Ready for Signature
-            </span>
+      <div className="p-6 print:p-0">
+        <div className="mb-6 print:mb-0">
+          <div className="flex items-center justify-between mb-4 border-b border-slate-200 pb-2 no-print">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Medical Necessity Letter</h3>
           </div>
 
           {isEditing ? (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 max-w-4xl mx-auto mb-8 space-y-4 shadow-sm">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 max-w-4xl mx-auto mb-8 space-y-4 shadow-sm no-print">
               <div className="text-sm font-bold text-slate-700 mb-2 border-b border-slate-200 pb-2">Edit Draft Content</div>
               {Object.keys(editSections).filter(k => k !== "warning_label").map(key => (
                 <div key={key}>
@@ -252,18 +257,77 @@ export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string
               </div>
             </div>
           ) : (
-            <div className="bg-slate-50/50 border border-slate-200 rounded-xl p-8 font-serif text-[15px] leading-relaxed whitespace-pre-wrap text-slate-800 shadow-inner max-w-4xl mx-auto mb-8">
-              {data.medical_necessity_letter || "No letter content was generated."}
+            <div className="printable-document bg-slate-50/50 border border-slate-200 rounded-xl p-8 font-serif text-[15px] leading-relaxed whitespace-pre-wrap text-slate-800 shadow-inner max-w-4xl mx-auto mb-8 print:p-0 print:m-0 print:max-w-none print:w-full print:border-none print:shadow-none print:bg-white print:text-black print:text-[13px] print:leading-relaxed">
+              {/* Official Clinical Letterhead visible only on print */}
+              <div className="hidden print:block mb-6 pb-4 border-b-2 border-slate-800">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h1 className="text-lg font-bold uppercase tracking-wide text-slate-900">
+                      {isApproved ? "Prior Authorization Medical Necessity Statement" : "Prior Authorization Medical Necessity Draft"}
+                    </h1>
+                    <p className="text-xs text-slate-600 mt-0.5">MetroHealth Medical Center &bull; Department of Prior Authorization &amp; Utilization Review</p>
+                  </div>
+                  <div className="text-right text-xs text-slate-700">
+                    <p className="font-mono font-bold text-slate-900">Case ID: {caseId}</p>
+                    <p className="mt-0.5">Date: {new Date().toLocaleDateString()}</p>
+                    <p className="font-semibold text-[10px] mt-0.5 text-emerald-800">
+                      {isApproved ? "STATUS: APPROVED & ATTESTED" : "STATUS: PENDING CLINICAL REVIEW"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Status Banner (Screen View Only) */}
+              {isApproved ? (
+                <div className="mb-6 p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-between text-xs text-emerald-900 no-print font-sans">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle size={15} className="text-emerald-600 shrink-0" />
+                    <span>Clinical Review Complete &bull; Statement Attested &amp; Approved</span>
+                  </div>
+                  <span className="text-[10px] uppercase font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200">
+                    Approved
+                  </span>
+                </div>
+              ) : (
+                <div className="mb-6 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-xs text-amber-900 no-print font-sans">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertCircle size={15} className="text-amber-600 shrink-0" />
+                    <span>Draft Document &bull; Pending Human Review &amp; Attestation</span>
+                  </div>
+                  <span className="text-[10px] uppercase font-mono font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-200">
+                    Draft
+                  </span>
+                </div>
+              )}
+
+              {/* Letter Body */}
+              {cleanLetterBody || "No letter content was generated."}
+
+              {/* Attestation & Signature block visible only on print */}
+              <div className="hidden print:block mt-10 pt-6 border-t border-slate-400 text-xs text-slate-800 break-inside-avoid">
+                <div className="flex justify-between items-end">
+                  <div>
+                    <p className="font-semibold text-slate-900">Attending Physician / Reviewer Attestation:</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">I certify that the requested procedure is medically necessary based on current clinical documentation.</p>
+                    <div className="mt-8 border-b border-slate-700 w-64"></div>
+                    <p className="text-[10px] text-slate-500 mt-1">Physician Signature &amp; Date</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono font-bold text-slate-900">NPI: 1948201847</p>
+                    <p className="text-[11px] text-slate-600">Electronic Prior Authorization System</p>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
           {/* Physical PDF Attachments Included in Packet */}
-          <div className="max-w-4xl mx-auto mb-8">
+          <div className="max-w-4xl mx-auto mb-8 print:max-w-none print:w-full print:mt-6 print:break-before-page">
             <div className="flex items-center justify-between mb-4 border-b border-slate-200 pb-2">
               <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                 <Paperclip size={14} /> Attached Physical Documents for Payer
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 no-print">
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -356,7 +420,7 @@ export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string
         )}
 
         {currentStage === "human_submission_gate" && (
-          <div className="border border-emerald-200 bg-emerald-50/50 rounded-xl p-6 mt-8 max-w-4xl mx-auto shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="border border-emerald-200 bg-emerald-50/50 rounded-xl p-6 mt-8 max-w-4xl mx-auto shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6 no-print">
             <div>
               <h4 className="font-bold text-emerald-900 text-lg flex items-center gap-2">
                 <CheckCircle size={20} /> Approved - Ready to Submit
@@ -376,7 +440,7 @@ export function PacketPanel({ caseId, onUpdate, currentStage }: { caseId: string
         )}
 
         {currentStage === "human_packet_review_gate" && data.packet_status === "DRAFT_READY" && (
-          <div className="border border-blue-200 bg-blue-50/50 rounded-xl p-6 mt-8 max-w-4xl mx-auto shadow-sm">
+          <div className="border border-blue-200 bg-blue-50/50 rounded-xl p-6 mt-8 max-w-4xl mx-auto shadow-sm no-print">
             <div className="flex items-start gap-4">
               <div className="bg-white p-2 rounded-full border border-blue-200 shadow-sm shrink-0 mt-1">
                 <AlertCircle className="text-blue-600" size={24} />

@@ -5,6 +5,7 @@ import { Building2, ShieldCheck, ShieldX, Mail, CheckCircle, ShieldAlert, Refres
 import { cn } from '../../components/Layout';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ToastNotification, type ToastMessage } from '../../components/ConfirmDialog';
+import { CopyButton } from '../../components/CopyButton';
 
 export function InsurerDecisionPanel({ 
   caseId, 
@@ -257,8 +258,11 @@ export function InsurerDecisionPanel({
           {effectiveAuthNumber && (
             <div>
               <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Authorization Number</div>
-              <div className="text-slate-900 font-bold text-lg font-mono bg-slate-50 px-3 py-1.5 rounded border border-slate-200 inline-block">
-                {effectiveAuthNumber}
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="text-slate-900 font-bold text-lg font-mono bg-slate-50 px-3 py-1.5 rounded border border-slate-200 inline-block shadow-2xs">
+                  {effectiveAuthNumber}
+                </div>
+                <CopyButton text={effectiveAuthNumber} label="Copy Auth #" variant="button" size="sm" />
               </div>
             </div>
           )}

@@ -4,6 +4,7 @@ import type { CostResponse, CaseSummary } from '../../types/domain';
 import { Calculator, CheckCircle, XCircle, Bot, Receipt, Send, Printer, User, Building, ShieldCheck, Lock, Database, Activity } from 'lucide-react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmModal, ToastNotification, type ToastMessage } from '../../components/ConfirmDialog';
+import { CopyButton } from '../../components/CopyButton';
 
 export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseData }: { caseId: string, onUpdate: () => void, currentStage: string, caseData?: CaseSummary | null }) {
   const [data, setData] = useState<CostResponse | null>(null);
@@ -291,20 +292,26 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
         onCancel={() => setConfirmModal(null)}
       />
 
-      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between no-print">
         <div className="flex items-center gap-3 text-slate-800 font-bold tracking-tight">
           <Receipt size={20} className="text-teal-600" />
-          GOOD FAITH ESTIMATE
+          <span>GOOD FAITH ESTIMATE</span>
+          <CopyButton text={caseId} size="xs" variant="badge" label={caseId} title="Copy Case ID" />
         </div>
         <div className="flex items-center gap-3">
-          <button className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
-            <Printer size={14} /> Print
+          <button 
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer shadow-2xs transition-colors"
+            title="Print or Save Estimate as PDF"
+          >
+            <Printer size={14} className="text-slate-500" /> Print
           </button>
           <StatusBadge status={data.status} size="sm" />
         </div>
       </div>
 
-      <div className="p-8">
+      <div className="p-8 printable-document">
         
         {/* Letter Header */}
         <div className="flex flex-col md:flex-row justify-between border-b border-slate-200 pb-6 mb-6">
@@ -314,7 +321,11 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
           </div>
           <div className="mt-4 md:mt-0 text-left md:text-right text-sm">
             <div className="font-bold text-slate-800">{caseData?.request?.provider_name || 'MetroHealth Medical Center'}</div>
-            <div className="text-slate-500">PriorAuth Reference: {caseId}</div>
+            <div className="text-slate-500 flex items-center gap-1 md:justify-end mt-0.5">
+              <span>PriorAuth Reference:</span>
+              <span className="font-mono font-medium text-slate-700">{caseId}</span>
+              <CopyButton text={caseId} size="xs" variant="ghost" title="Copy Reference" />
+            </div>
           </div>
         </div>
 
@@ -337,7 +348,15 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
             </h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">Payer</span> <span className="font-bold text-slate-800">{caseData?.request?.payer_name || caseData?.request?.payer_id}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Auth Number</span> <span className="font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded">{data.authorization_number || 'N/A'}</span></div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Auth Number</span> 
+                <span className="flex items-center gap-1 font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-100 font-mono text-xs">
+                  {data.authorization_number || 'N/A'}
+                  {data.authorization_number && (
+                    <CopyButton text={data.authorization_number} size="xs" variant="ghost" title="Copy Authorization Number" />
+                  )}
+                </span>
+              </div>
               <div className="flex justify-between"><span className="text-slate-500">Procedure</span> <span className="font-medium text-slate-800">{caseData?.request?.procedure_name || caseData?.request?.procedure_id}</span></div>
             </div>
           </div>
