@@ -1,11 +1,11 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Activity, Layers, CheckSquare, Send, ShieldAlert, Settings, Bell, Search, X, ArrowRight, CheckCircle2, XCircle, CheckCheck } from 'lucide-react';
+import { Home, Activity, Layers, CheckSquare, Send, ShieldAlert, Settings, Bell, Search, ArrowRight, CheckCircle2, XCircle, CheckCheck } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import apiClient from '../api/client';
-import { StatusBadge } from './StatusBadge';
 import { formatPatientShort, formatPayerLabel, formatProcedureLabel } from '../utils/clinicalLabels';
+import { CommandPalette } from './CommandPalette';
 
 export function cn(...inputs: (string | undefined | null | false)[]) {
   return twMerge(clsx(inputs));
@@ -140,12 +140,9 @@ export function Sidebar() {
   );
 }
 
-export function Header() {
+export function Header({ onOpenPalette }: { onOpenPalette: () => void }) {
   const [cases, setCases] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isBellOpen, setIsBellOpen] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
@@ -161,18 +158,6 @@ export function Header() {
   useEffect(() => {
     fetchCases();
   }, []);
-
-  // Filter cases for search
-  const filteredCases = searchQuery.trim() === '' ? [] : cases.filter(c => {
-    const q = searchQuery.toLowerCase();
-    const caseId = (c.id || c.case_id || '').toLowerCase();
-    const patientId = (c.patient_id || c.patient?.patient_id || '').toLowerCase();
-    const patientName = formatPatientShort(c.patient_id || c.patient?.patient_id).toLowerCase();
-    const payerId = (c.payer_id || c.request?.payer_id || '').toLowerCase();
-    const procedureId = (c.procedure_id || c.request?.procedure_id || '').toLowerCase();
-
-    return caseId.includes(q) || patientId.includes(q) || patientName.includes(q) || payerId.includes(q) || procedureId.includes(q);
-  }).slice(0, 6);
 
   // Cases that received an insurer reply (Approved or Denied decisions from payers)
   const getInsurerDecision = (c: any): 'APPROVED' | 'DENIED' | null => {
@@ -204,12 +189,9 @@ export function Header() {
   const approvedCount = decisionCases.filter(c => getInsurerDecision(c) === 'APPROVED').length;
   const deniedCount = decisionCases.filter(c => getInsurerDecision(c) === 'DENIED').length;
 
-  // Handle outside click
+  // Handle outside click for bell dropdown
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setIsSearchOpen(false);
-      }
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
         setIsBellOpen(false);
       }
@@ -220,93 +202,21 @@ export function Header() {
 
   return (
     <header className="h-16 bg-white border-b border-slate-200 flex items-center px-6 justify-between sticky top-0 z-30 w-full shadow-xs no-print print:hidden">
-      {/* Functional Search Bar */}
-      <div ref={searchRef} className="relative w-96">
-        <div className="flex items-center bg-slate-50 hover:bg-slate-100/80 rounded-lg px-3 py-1.5 border border-slate-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all">
-          <Search size={16} className="text-slate-400 mr-2 shrink-0" />
-          <input 
-            type="text" 
-            placeholder="Search cases, patients, or payers..." 
-            value={searchQuery}
-            onFocus={() => {
-              setIsSearchOpen(true);
-              fetchCases();
-            }}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setIsSearchOpen(true);
-            }}
-            className="bg-transparent border-none outline-hidden text-sm w-full text-slate-800 placeholder:text-slate-400"
-          />
-          {searchQuery && (
-            <button 
-              type="button" 
-              onClick={() => setSearchQuery('')}
-              className="text-slate-400 hover:text-slate-600 p-0.5"
-            >
-              <X size={14} />
-            </button>
-          )}
+      {/* Omnibar / Command Palette Trigger Pill */}
+      <button
+        type="button"
+        onClick={onOpenPalette}
+        className="flex items-center justify-between w-80 sm:w-96 bg-slate-50 hover:bg-slate-100/90 rounded-xl px-3.5 py-2 border border-slate-200 text-sm text-slate-400 hover:text-slate-600 transition-all cursor-pointer group shadow-2xs"
+        title="Quick Search Cases, Patients, Procedures (Ctrl+K or Cmd+K)"
+      >
+        <div className="flex items-center gap-2.5">
+          <Search size={15} className="text-slate-400 group-hover:text-blue-500 transition-colors" />
+          <span className="text-xs text-slate-500 font-medium">Search cases, patients, CPT codes...</span>
         </div>
-
-        {/* Search Results Dropdown */}
-        {isSearchOpen && searchQuery.trim() !== '' && (
-          <div className="absolute top-full left-0 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-50 animate-in fade-in duration-150">
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <span>Matching Cases ({filteredCases.length})</span>
-              <span className="text-[10px] text-slate-400 font-normal">Esc to close</span>
-            </div>
-            {filteredCases.length > 0 ? (
-              <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                {filteredCases.map(c => {
-                  const id = c.id || c.case_id;
-                  const patientId = c.patient_id || c.patient?.patient_id;
-                  const payerId = c.payer_id || c.request?.payer_id;
-                  const procId = c.procedure_id || c.request?.procedure_id;
-                  const status = c.workflow?.status || c.status || 'DRAFT';
-
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        setIsSearchOpen(false);
-                        setSearchQuery('');
-                        navigate(`/cases/${id}`);
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-blue-50/70 transition-colors flex items-center justify-between gap-3 group cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-slate-900 text-xs group-hover:text-blue-600">{id}</span>
-                          <span className="text-slate-300">•</span>
-                          <span className="text-xs font-semibold text-slate-700 truncate">{formatPatientShort(patientId)}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 truncate flex items-center gap-1.5">
-                          <span>{formatPayerLabel(payerId)}</span>
-                          {procId && (
-                            <>
-                              <span className="text-slate-300">•</span>
-                              <span className="text-slate-600">{formatProcedureLabel(procId)}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                      <div className="shrink-0">
-                        <StatusBadge status={status} size="sm" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="p-4 text-center text-xs text-slate-400">
-                No matching cases found for "{searchQuery}"
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+        <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded shadow-2xs">
+          Ctrl K
+        </kbd>
+      </button>
 
       {/* Notification Bell with Dropdown */}
       <div ref={bellRef} className="relative">
@@ -429,15 +339,24 @@ export function Header() {
 }
 
 export default function Layout() {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpen = () => setPaletteOpen(true);
+    window.addEventListener('open-command-palette', handleOpen);
+    return () => window.removeEventListener('open-command-palette', handleOpen);
+  }, []);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex font-sans text-slate-900 print:bg-white print:block">
       <Sidebar />
       <div className="flex-1 flex flex-col w-full pl-64 print:pl-0 print:block">
-        <Header />
+        <Header onOpenPalette={() => setPaletteOpen(true)} />
         <main className="flex-1 p-8 max-w-7xl mx-auto w-full print:p-0 print:max-w-none print:w-full print:block">
           <Outlet />
         </main>
       </div>
+      <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }

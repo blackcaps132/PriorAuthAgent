@@ -1,13 +1,13 @@
 import { useEffect, useState, useRef } from 'react';
 import apiClient, { getApiErrorMessage } from '../api/client';
 import type { CaseSummary } from '../types/domain';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, X, Plus, FileText, ChevronRight, ChevronDown, Check, User, Building2, Stethoscope } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import { TableSkeleton } from '../components/Skeleton';
 import { ToastNotification, type ToastMessage } from '../components/ConfirmDialog';
 import { CopyButton } from '../components/CopyButton';
-import { formatPatientShort, formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../utils/clinicalLabels';
+import { formatPatientShort, formatPatientLabel, formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../utils/clinicalLabels';
 
 interface PatientOption {
   id: string;
@@ -31,11 +31,28 @@ interface ProcedureOption {
 }
 
 export default function CaseList() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const initialSearch = searchParams.get('search') || searchParams.get('patient') || '';
+  const [search, setSearch] = useState(initialSearch);
   const [showModal, setShowModal] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  // Synchronize search term whenever URL search parameters change
+  useEffect(() => {
+    const q = searchParams.get('search') || searchParams.get('patient') || '';
+    setSearch(q);
+  }, [searchParams]);
+
+  const handleSearchChange = (val: string) => {
+    setSearch(val);
+    if (val.trim()) {
+      setSearchParams({ search: val.trim() });
+    } else {
+      setSearchParams({});
+    }
+  };
 
   const [patients, setPatients] = useState<PatientOption[]>([]);
   const [payers, setPayers] = useState<PayerOption[]>([]);
@@ -192,14 +209,26 @@ export default function CaseList() {
   };
 
   const filtered = cases.filter(c => {
-    const q = search.toLowerCase();
-    const patientName = formatPatientShort(c.patient?.patient_id).toLowerCase();
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+
+    const caseId = (c.case_id || '').toLowerCase();
+    const patientId = (c.patient?.patient_id || '').toLowerCase();
+    const patientShort = formatPatientShort(c.patient?.patient_id).toLowerCase();
+    const patientFull = formatPatientLabel(c.patient?.patient_id).toLowerCase();
     const payerName = formatPayerLabel(c.request?.payer_id).toLowerCase();
-    return (c.case_id || '').toLowerCase().includes(q) ||
-      (c.request?.procedure_id || '').toLowerCase().includes(q) ||
-      (c.patient?.patient_id || '').toLowerCase().includes(q) ||
-      patientName.includes(q) ||
-      payerName.includes(q);
+    const payerId = (c.request?.payer_id || '').toLowerCase();
+    const procName = formatProcedureLabel(c.request?.procedure_id).toLowerCase();
+    const procId = (c.request?.procedure_id || '').toLowerCase();
+
+    return caseId.includes(q) ||
+      patientId.includes(q) ||
+      patientShort.includes(q) ||
+      patientFull.includes(q) ||
+      payerName.includes(q) ||
+      payerId.includes(q) ||
+      procName.includes(q) ||
+      procId.includes(q);
   });
 
   return (
@@ -234,13 +263,39 @@ export default function CaseList() {
             <input 
               type="text"
               placeholder="Search by case ID, patient, or procedure..."
-              className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
+              className="w-full pl-10 pr-9 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow bg-white"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => handleSearchChange(e.target.value)}
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                title="Clear filter"
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2 text-sm text-slate-500">
-            Showing {filtered.length} of {cases.length} cases
+            {search ? (
+              <span className="flex items-center gap-1.5 font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md text-xs">
+                <span>Filtered by &ldquo;{search}&rdquo;</span>
+                <span className="text-slate-400">&bull;</span>
+                <span>{filtered.length} of {cases.length} cases</span>
+                <button
+                  type="button"
+                  onClick={() => handleSearchChange('')}
+                  className="ml-1 text-blue-500 hover:text-blue-800 cursor-pointer"
+                  title="Clear filter"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ) : (
+              <span>Showing {filtered.length} of {cases.length} cases</span>
+            )}
           </div>
         </div>
 
