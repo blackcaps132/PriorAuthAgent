@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import { 
   Search, X, FileText, User, CornerDownLeft, 
-  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Activity, Settings, Home, Stethoscope
+  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Activity, Settings, Home, Stethoscope, Users, BookOpen
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { 
@@ -101,6 +101,24 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       badge: 'Workqueue',
       icon: Layers,
       onSelect: () => { onClose(); navigate('/cases'); }
+    },
+    {
+      id: 'nav-patients',
+      type: 'ACTION' as const,
+      title: 'Patients 360 Directory',
+      subtitle: 'Longitudinal clinical histories, step-therapy timelines, and patient charts',
+      badge: 'Directory',
+      icon: Users,
+      onSelect: () => { onClose(); navigate('/patients'); }
+    },
+    {
+      id: 'nav-policies',
+      type: 'ACTION' as const,
+      title: 'Payer Rules & Policy Explorer',
+      subtitle: 'Clinical coverage guidelines, pre-submission criteria, and CPT rules',
+      badge: 'Guidelines',
+      icon: BookOpen,
+      onSelect: () => { onClose(); navigate('/policies'); }
     },
     {
       id: 'nav-submissions',
@@ -227,11 +245,11 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         type: 'PATIENT',
         title: p.name,
         subtitle: `DOB: ${p.dob} • MRN: ${p.id}`,
-        badge: 'Patient',
+        badge: 'Patient 360',
         icon: User,
         onSelect: () => {
           onClose();
-          navigate(`/cases?search=${encodeURIComponent(p.name)}`);
+          navigate(`/patients/${p.id}`);
         }
       }));
 
@@ -414,7 +432,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                           </div>
                           <div className="shrink-0 flex items-center gap-2">
                             <span className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded">
-                              View Cases
+                              View Chart
                             </span>
                             {isSelected && <CornerDownLeft size={14} className="text-blue-500 hidden sm:block" />}
                           </div>

@@ -157,3 +157,77 @@ def get_document(
         data=DocumentResponse.model_validate(db_doc),
         request_id=request_id
     )
+
+
+@router.post("/patients/{patient_id}/documents", response_model=StandardResponse[DocumentResponse])
+async def upload_patient_document(
+    patient_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    document_type: Optional[DocumentType] = Form(DocumentType.CLINICAL_NOTE),
+    uploaded_by: str = Form("HospitalStaff"),
+    requirement_id: Optional[str] = Form(None),
+    document_date: Optional[str] = Form(None),
+    body_part: Optional[str] = Form(None),
+    db: Session = Depends(deps.get_db),
+    request_id: str = Depends(deps.get_request_id)
+):
+    from app.crud import patient as patient_crud
+    db_patient = patient_crud.get(db, id=patient_id)
+    if not db_patient:
+        raise AppException(message="Patient not found", status_code=404, error_code="PATIENT_NOT_FOUND")
+
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise AppException(message="Invalid file type. Allowed: PDF, DOC, DOCX, TXT", status_code=400, error_code="INVALID_FILE_TYPE")
+
+    content = await file.read()
+    if not content:
+        raise AppException(message="The uploaded file is empty", status_code=400, error_code="EMPTY_FILE")
+    if len(content) > MAX_FILE_SIZE:
+        raise AppException(message="File size exceeds 10MB limit", status_code=400, error_code="FILE_TOO_LARGE")
+
+    safe_filename = f"{uuid.uuid4()}_{file.filename.replace(' ', '_')}"
+    file_path = os.path.join(UPLOAD_DIR, safe_filename)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    with open(file_path, "wb") as f:
+        f.write(content)
+
+    doc_in = DocumentCreate(
+        case_id=None,
+        patient_id=db_patient.id,
+        filename=file.filename,
+        file_path=file_path,
+        doc_type=document_type,
+        uploaded_by=uploaded_by,
+        requirement_id=requirement_id,
+        document_date=document_date,
+        body_part=body_part,
+    )
+    db_doc = document.create(db, obj_in=doc_in)
+    extraction_service.process_document(db, db_doc.id)
+    db.refresh(db_doc)
+
+    return StandardResponse(
+        success=True,
+        message="Patient document uploaded successfully",
+        data=DocumentResponse.model_validate(db_doc),
+        request_id=request_id
+    )
+
+
+@router.get("/patients/{patient_id}/documents", response_model=StandardResponse[List[DocumentResponse]])
+def get_patient_documents(
+    patient_id: str,
+    request: Request,
+    db: Session = Depends(deps.get_db),
+    request_id: str = Depends(deps.get_request_id)
+):
+    from app.models.domain import Document
+    docs = db.query(Document).filter(Document.patient_id == patient_id).all()
+    return StandardResponse(
+        success=True,
+        message="Patient documents retrieved successfully",
+        data=[DocumentResponse.model_validate(d) for d in docs],
+        request_id=request_id
+    )

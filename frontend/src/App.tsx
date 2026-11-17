@@ -3,6 +3,9 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import CaseList from './pages/CaseList';
 import CaseDetail from './pages/CaseDetail';
+import PatientList from './pages/Patients/PatientList';
+import PatientDetail from './pages/Patients/PatientDetail';
+import PolicyExplorer from './pages/PolicyExplorer';
 import PendingReview from './pages/PendingReview';
 import Submissions from './pages/Submissions';
 import Appeals from './pages/Appeals';
@@ -18,6 +21,9 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="cases" element={<CaseList />} />
           <Route path="cases/:id" element={<CaseDetail />} />
+          <Route path="patients" element={<PatientList />} />
+          <Route path="patients/:id" element={<PatientDetail />} />
+          <Route path="policies" element={<PolicyExplorer />} />
           <Route path="pending-review" element={<PendingReview />} />
           <Route path="submissions" element={<Submissions />} />
           <Route path="appeals" element={<Appeals />} />
