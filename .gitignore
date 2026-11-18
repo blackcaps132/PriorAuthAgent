@@ -23,14 +23,27 @@ wheels/
 
 # Virtual environments
 venv/
+**/venv/
 .venv/
+**/.venv/
 env/
 .env
 
+# Environment-specific secrets
+.env.*
+!.env.example
+
 # React/Node
 node_modules/
+**/node_modules/
 dist/
+**/dist/
 build/
+**/build/
+.npm/
+.cache/
+coverage/
+.coverage/
 .env.local
 .env.development.local
 .env.test.local

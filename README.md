@@ -14,6 +14,15 @@ An end-to-end multi-agent system designed to automate healthcare prior authoriza
 
 ---
 
+## 🎬 Demo
+
+<video src="docs/demo/PriorAuth-Agent-Demo.mp4" controls muted style="max-width: 100%;">
+</video>
+
+[Download or open the demo video](docs/demo/PriorAuth-Agent-Demo.mp4)
+
+---
+
 ## 🏗️ Architecture & Workflow
 
 ```
