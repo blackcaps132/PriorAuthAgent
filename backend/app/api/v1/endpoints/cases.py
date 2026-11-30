@@ -1,5 +1,6 @@
 import os
 import glob
+import json
 from fastapi import APIRouter, Depends, Request, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
@@ -217,8 +218,18 @@ def get_cases(
             "submission_id": appeal.appeal_submission_id if appeal else None,
             "has_appeal": bool(appeal and (appeal.draft_content or appeal.cycle_count or appeal.appeal_submission_id)),
         }
+        cost_calc = None
+        if cost and cost.calculation_json:
+            try:
+                cost_calc = json.loads(cost.calculation_json)
+            except Exception:
+                cost_calc = None
+
         base_case["cost"] = {
-            "status": vals.get("cost_status") or (cost.cost_status if cost else None)
+            "status": vals.get("cost_status") or (cost.cost_status if cost else None),
+            "allowed_amount": cost_calc.get("allowed_amount") if isinstance(cost_calc, dict) else None,
+            "estimated_patient_responsibility": cost_calc.get("estimated_patient_responsibility") if isinstance(cost_calc, dict) else None,
+            "calculation": cost_calc,
         }
             
         data.append(base_case)
@@ -435,7 +446,10 @@ def get_case(
                     "has_appeal": bool(appeal and (appeal.draft_content or appeal.cycle_count or appeal.appeal_submission_id)),
                 },
                 "cost": {
-                    "status": vals.get("cost_status") or (cost.cost_status if cost else None)
+                    "status": vals.get("cost_status") or (cost.cost_status if cost else None),
+                    "allowed_amount": (json.loads(cost.calculation_json).get("allowed_amount") if (cost and cost.calculation_json) else None),
+                    "estimated_patient_responsibility": (json.loads(cost.calculation_json).get("estimated_patient_responsibility") if (cost and cost.calculation_json) else None),
+                    "calculation": (json.loads(cost.calculation_json) if (cost and cost.calculation_json) else None),
                 }
             }
         )

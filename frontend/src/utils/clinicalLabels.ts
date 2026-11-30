@@ -29,12 +29,12 @@ export const PAYER_MAP: Record<string, { name: string; type: string }> = {
   'PAYER_007': { name: 'Aetna Spine', type: 'Commercial' }
 };
 
-export const PROCEDURE_MAP: Record<string, { name: string; code: string }> = {
-  'PROC_001': { name: 'MRI Knee', code: '73221' },
-  'PROC_002': { name: 'MRI Lumbar Spine', code: '72148' },
-  'PROC_003': { name: 'CT Chest', code: '71250' },
-  'PROC_004': { name: 'Knee Replacement', code: '27447' },
-  'PROC_005': { name: 'Physical Therapy', code: '97110' }
+export const PROCEDURE_MAP: Record<string, { name: string; code: string; standardFee: number }> = {
+  'PROC_001': { name: 'MRI Knee', code: '73221', standardFee: 650 },
+  'PROC_002': { name: 'MRI Lumbar Spine', code: '72148', standardFee: 850 },
+  'PROC_003': { name: 'CT Chest', code: '71250', standardFee: 450 },
+  'PROC_004': { name: 'Knee Replacement', code: '27447', standardFee: 15800 },
+  'PROC_005': { name: 'Physical Therapy', code: '97110', standardFee: 220 }
 };
 
 export function formatPatientLabel(patientId?: string | null): string {
@@ -92,4 +92,9 @@ export function formatStageLabel(stage?: string | null): string {
     'end_node': 'Completed'
   };
   return map[stage] || stage.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+export function getProcedureStandardFee(procedureId?: string | null): number {
+  if (!procedureId) return 550;
+  return PROCEDURE_MAP[procedureId]?.standardFee || 550;
 }

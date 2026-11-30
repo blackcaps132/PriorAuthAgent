@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import { 
   Search, X, FileText, User, CornerDownLeft, 
-  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Activity, Settings, Home, Stethoscope, Users, BookOpen
+  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Activity, Settings, Home, Stethoscope, Users, BookOpen, BarChart3
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { 
@@ -119,6 +119,15 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       badge: 'Guidelines',
       icon: BookOpen,
       onSelect: () => { onClose(); navigate('/policies'); }
+    },
+    {
+      id: 'nav-analytics',
+      type: 'ACTION' as const,
+      title: 'Performance & Operational Analytics',
+      subtitle: 'STP rates, turnaround time benchmarks, payer matrix, and denial causes',
+      badge: 'Analytics',
+      icon: BarChart3,
+      onSelect: () => { onClose(); navigate('/analytics'); }
     },
     {
       id: 'nav-submissions',

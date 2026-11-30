@@ -28,7 +28,14 @@ export interface CaseSummary {
     previous_denial_reason?: string | null;
   };
   appeal: { status: string | null; cycle_count?: number; submission_id?: string | null; has_appeal?: boolean };
-  cost: { status: string | null };
+  cost: {
+    status: string | null;
+    allowed_amount?: number | null;
+    estimated_patient_responsibility?: number | null;
+    calculation?: any;
+  };
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface WorkflowStatus {

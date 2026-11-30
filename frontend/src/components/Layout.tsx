@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Activity, Layers, CheckSquare, Send, ShieldAlert, Settings, Bell, Search, ArrowRight, CheckCircle2, XCircle, CheckCheck, Users, BookOpen } from 'lucide-react';
+import { Home, Activity, Layers, CheckSquare, Send, ShieldAlert, Settings, Bell, Search, ArrowRight, CheckCircle2, XCircle, CheckCheck, Users, BookOpen, BarChart3 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import apiClient from '../api/client';
@@ -38,6 +38,7 @@ export function Sidebar() {
     { name: 'Cases', path: '/cases', icon: Layers, active: true },
     { name: 'Patients', path: '/patients', icon: Users, active: true },
     { name: 'Policy Explorer', path: '/policies', icon: BookOpen, active: true },
+    { name: 'Analytics', path: '/analytics', icon: BarChart3, active: true },
   ];
 
   const secondaryNav = [

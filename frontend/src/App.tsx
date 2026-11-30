@@ -6,6 +6,7 @@ import CaseDetail from './pages/CaseDetail';
 import PatientList from './pages/Patients/PatientList';
 import PatientDetail from './pages/Patients/PatientDetail';
 import PolicyExplorer from './pages/PolicyExplorer';
+import Analytics from './pages/Analytics';
 import PendingReview from './pages/PendingReview';
 import Submissions from './pages/Submissions';
 import Appeals from './pages/Appeals';
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="patients" element={<PatientList />} />
           <Route path="patients/:id" element={<PatientDetail />} />
           <Route path="policies" element={<PolicyExplorer />} />
+          <Route path="analytics" element={<Analytics />} />
           <Route path="pending-review" element={<PendingReview />} />
           <Route path="submissions" element={<Submissions />} />
           <Route path="appeals" element={<Appeals />} />
