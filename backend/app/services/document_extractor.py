@@ -9,9 +9,9 @@ from app.models.enums import DocumentStatus
 
 # Extraction Libraries
 try:
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 except ImportError:  # pragma: no cover - import guard
-    fitz = None
+    pymupdf = None
 
 try:
     import docx
@@ -33,7 +33,7 @@ class DocumentExtractionResult(BaseModel):
 
 class DocumentExtractionService:
     def __init__(self):
-        if not fitz or not docx:
+        if not pymupdf or not docx:
             logger.warning("Extraction libraries not fully installed.")
 
     def process_document(self, db: Session, document_id: str) -> DocumentExtractionResult:
@@ -89,13 +89,13 @@ class DocumentExtractionService:
         )
 
     def _extract_pdf(self, doc_id: str, file_path: str) -> DocumentExtractionResult:
-        if not fitz:
+        if not pymupdf:
             raise ImportError("PyMuPDF is not installed")
             
         page_info_list = []
         full_text = []
         
-        with fitz.open(file_path) as reader:
+        with pymupdf.open(file_path) as reader:
             for i, page in enumerate(reader):
                 text = page.get_text() or ""
                 page_info_list.append(PageInfo(page_number=i+1, text=text))

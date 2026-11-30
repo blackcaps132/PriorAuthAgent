@@ -1,4 +1,4 @@
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 import docx
 import io
 import logging
@@ -10,7 +10,7 @@ def extract_text_from_bytes(file_bytes: bytes, filename: str) -> str:
     
     if ext == "pdf":
         try:
-            doc = fitz.open(stream=file_bytes, filetype="pdf")
+            doc = pymupdf.open(stream=file_bytes, filetype="pdf")
             text = []
             for page in doc:
                 text.append(page.get_text())

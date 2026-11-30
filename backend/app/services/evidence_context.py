@@ -130,8 +130,8 @@ def build_patient_evidence(db: Session, case_id: str) -> Dict[str, Any]:
             real_path = resolve_document_file_path(doc.file_path or "", doc.filename)
             if real_path and os.path.exists(real_path):
                 try:
-                    import fitz
-                    pdf_doc = fitz.open(real_path)
+                    import pymupdf
+                    pdf_doc = pymupdf.open(real_path)
                     text = "".join(p.get_text() for p in pdf_doc).strip()
                     if text:
                         doc.extracted_text = text
