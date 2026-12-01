@@ -87,7 +87,7 @@ export default function PatientDetail() {
       fullContent: `================================================================================
 CLINICAL DOCUMENT ARCHIVE — PRIORAUTH EHR REPOSITORY
 ================================================================================
-PATIENT NAME: ${patient?.name} | MRN: ${patient?.id} | DOB: ${patient?.dob}
+PATIENT NAME: ${patient?.name} | MRN: ${patient?.mrn} | DOB: ${patient?.dob}
 DOCUMENT FILENAME: ${filename}
 RECORD TYPE: ${uploadDocType.replace(/_/g, ' ')}
 DATE OF SERVICE: ${uploadDate}
@@ -221,8 +221,8 @@ Logged Timestamp: ${new Date().toISOString()}`
                   <span>•</span>
                   <div className="flex items-center gap-1.5 font-mono">
                     <span className="text-slate-500">MRN:</span>
-                    <strong className="text-slate-800">{patient.id}</strong>
-                    <CopyButton text={patient.id} label="MRN" />
+                    <strong className="text-slate-800">{patient.mrn}</strong>
+                    <CopyButton text={patient.mrn} label="MRN" />
                   </div>
                 </div>
 
@@ -714,7 +714,7 @@ Logged Timestamp: ${new Date().toISOString()}`
               </div>
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">MRN</span>
-                <span className="font-mono font-semibold text-slate-800">{patient.id}</span>
+                <span className="font-mono font-semibold text-slate-800">{patient.mrn}</span>
               </div>
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Attending Provider</span>

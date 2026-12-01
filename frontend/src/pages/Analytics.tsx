@@ -1,11 +1,12 @@
 import { useEffect, useState, useMemo } from 'react';
+import ExcelJS from 'exceljs';
 import apiClient from '../api/client';
 import type { CaseSummary } from '../types/domain';
 import {
   BarChart3, TrendingUp, Clock, ShieldAlert,
   Filter, RefreshCw, Printer, Download, AlertTriangle,
   Layers, DollarSign, Activity, Zap, Sparkles, Building,
-  Stethoscope, ShieldCheck
+  Stethoscope, ShieldCheck, Info
 } from 'lucide-react';
 import { CardSkeleton, Skeleton } from '../components/Skeleton';
 import {
@@ -30,6 +31,39 @@ interface DenialReasonDetail {
   count: number;
   percentage: number;
   mitigation: string;
+}
+
+function InfoTooltip({
+  text,
+  position = 'top',
+  align = 'center',
+}: {
+  text: string;
+  position?: 'top' | 'bottom';
+  align?: 'center' | 'right';
+}) {
+  return (
+    <span className="relative inline-flex items-center group/info align-middle">
+      <button
+        type="button"
+        aria-label={text}
+        className="text-slate-400 hover:text-slate-600 focus:outline-none cursor-default transition-colors"
+      >
+        <Info size={13} />
+      </button>
+      <span
+        role="tooltip"
+        className={cn(
+          'pointer-events-none invisible opacity-0 group-hover/info:visible group-hover/info:opacity-100 group-focus-within/info:visible group-focus-within/info:opacity-100 transition-opacity duration-150',
+          'absolute z-50 w-56 rounded-lg bg-slate-900 px-2.5 py-2 text-[11px] font-normal normal-case tracking-normal leading-relaxed text-white shadow-lg text-left',
+          align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2',
+          position === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+        )}
+      >
+        {text}
+      </span>
+    </span>
+  );
 }
 
 export default function Analytics() {
@@ -540,7 +574,7 @@ export default function Analytics() {
         item.cases.forEach(c => {
           const caseEvents = auditByCase.get(c.case_id) || [];
           const createEv = caseEvents.find(e => e.event_type === 'CASE_CREATED');
-          const decisionEv = caseEvents.find(e => 
+          const decisionEv = caseEvents.find(e =>
             e.event_type === 'INSURER_DECISION_APPROVED' || e.event_type === 'INSURER_DECISION_DENIED'
           );
           if (createEv && decisionEv) {
@@ -551,7 +585,7 @@ export default function Analytics() {
           }
         });
 
-        const avgResponseHours = payerTats.length > 0 
+        const avgResponseHours = payerTats.length > 0
           ? Number((payerTats.reduce((a, b) => a + b, 0) / payerTats.length).toFixed(1))
           : (decided > 0 ? 1.8 : null);
 
@@ -755,47 +789,222 @@ export default function Analytics() {
     ];
   }, [filteredCases, auditEvents]);
 
-  // CSV Export Handler
-  const exportCsv = () => {
-    const headers = ['Payer ID', 'Payer Name', 'Payer Type', 'Total Cases', 'Submitted Cases', 'Approval Rate (%)', 'STP Rate (%)', 'Avg Response (hrs)', 'Top Denial Code', 'Friction Level'];
-    const rows = payerMatrix.map(p => [
-      `"${p.id}"`,
-      `"${p.name}"`,
-      `"${p.type}"`,
-      p.totalCases,
-      p.submittedCount,
-      p.approvalRate != null ? `${p.approvalRate}%` : 'N/A',
-      p.stpRate != null ? `${p.stpRate}%` : 'N/A',
-      p.avgResponseHours != null ? p.avgResponseHours : 'N/A',
-      `"${p.topDenialCode}"`,
-      `"${p.frictionLevel}"`
+  // Excel (.xlsx) Export Handler
+  const exportExcel = async () => {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'PriorAuth AI';
+    workbook.created = new Date();
+
+    const payerLabel = selectedPayer === 'ALL' ? 'All Payers' : formatPayerLabel(selectedPayer);
+    const procedureLabel =
+      selectedProcedure === 'ALL' ? 'All Procedures' : (PROCEDURE_MAP[selectedProcedure]?.name || selectedProcedure);
+
+    const thinBorder: Partial<ExcelJS.Borders> = {
+      top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+    };
+
+    // ── Sheet 1: Executive Summary ──
+    const summarySheet = workbook.addWorksheet('Executive Summary');
+    summarySheet.columns = [
+      { key: 'col1', width: 42 },
+      { key: 'col2', width: 24 },
+      { key: 'col3', width: 38 }
+    ];
+
+    summarySheet.mergeCells('A1:C1');
+    const titleCell = summarySheet.getCell('A1');
+    titleCell.value = 'Prior Authorization Performance & Operational Analytics';
+    titleCell.font = { size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    summarySheet.getRow(1).height = 28;
+
+    const metaRows = [
+      ['Generated At', new Date().toLocaleString()],
+      ['Date Range Filter', dateRange],
+      ['Payer Filter', payerLabel],
+      ['Procedure Filter', procedureLabel]
+    ];
+    metaRows.forEach(([label, val]) => {
+      const r = summarySheet.addRow([label, val, '']);
+      r.getCell(1).font = { bold: true, size: 10, color: { argb: 'FF475569' } };
+      r.getCell(2).font = { size: 10, color: { argb: 'FF0F172A' } };
+      r.height = 19;
+    });
+
+    summarySheet.addRow([]);
+
+    const kpiSectionRow = summarySheet.addRow(['EXECUTIVE KPIS', '', '']);
+    summarySheet.mergeCells(`A${kpiSectionRow.number}:C${kpiSectionRow.number}`);
+    kpiSectionRow.getCell(1).font = { bold: true, size: 11, color: { argb: 'FF1E293B' } };
+    kpiSectionRow.height = 22;
+
+    const kpiHeaderRow = summarySheet.addRow(['Metric', 'Value', 'Breakdown']);
+    kpiHeaderRow.height = 22;
+    kpiHeaderRow.eachCell(cell => {
+      cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      cell.border = thinBorder;
+    });
+
+    const kpiRows: Array<[string, string | number, string]> = [
+      [
+        'Straight-Through Processing (STP) Rate',
+        kpis.stpRate != null ? `${kpis.stpRate.toFixed(1)}%` : 'N/A',
+        `${kpis.stpCount} / ${kpis.submittedCount} submitted cases`
+      ],
+      [
+        'First-Pass Approval Rate',
+        kpis.firstPassRate != null ? `${kpis.firstPassRate.toFixed(1)}%` : 'N/A',
+        `${kpis.firstPassApprovedCount} / ${kpis.decidedCount} decided cases`
+      ],
+      [
+        'Average Turnaround Time (TAT)',
+        kpis.avgTat != null ? `${kpis.avgTat.toFixed(2)} hours` : 'N/A',
+        kpis.avgSubTat != null ? `Intake-to-submission: ${(kpis.avgSubTat * 60).toFixed(0)} mins` : '—'
+      ],
+      [
+        'Appeal Overturn Rate',
+        kpis.appealWinRate != null ? `${kpis.appealWinRate.toFixed(1)}%` : 'N/A',
+        `${kpis.wonAppealsCount} / ${kpis.appealedCount} appealed`
+      ],
+      [
+        'Total Procedure Value Submitted',
+        financialMetrics.totalProcedureValue,
+        'Billed clinical value'
+      ],
+      [
+        'Payer Covered Benefit (Patient Savings)',
+        financialMetrics.payerCoveredValue,
+        'Approved coverage value'
+      ]
+    ];
+
+    kpiRows.forEach((rowData, idx) => {
+      const row = summarySheet.addRow(rowData);
+      row.height = 20;
+      const isCurrency = typeof rowData[1] === 'number';
+      if (isCurrency) {
+        row.getCell(2).numFmt = '$#,##0.00';
+      }
+      row.eachCell((cell, colNumber) => {
+        cell.font = { size: 10, bold: colNumber === 2, color: { argb: 'FF0F172A' } };
+        cell.border = thinBorder;
+        cell.alignment = { vertical: 'middle', horizontal: colNumber === 2 ? 'right' : 'left', indent: colNumber === 2 ? 0 : 1 };
+        if (idx % 2 === 1) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        }
+      });
+    });
+
+    // ── Sheet 2: Payer Matrix ──
+    const payerSheet = workbook.addWorksheet('Payer Matrix', {
+      views: [{ state: 'frozen', ySplit: 3 }]
+    });
+
+    payerSheet.columns = [
+      { key: 'id', width: 14 },
+      { key: 'name', width: 22 },
+      { key: 'type', width: 20 },
+      { key: 'totalCases', width: 13 },
+      { key: 'submittedCount', width: 16 },
+      { key: 'approved', width: 16 },
+      { key: 'denied', width: 14 },
+      { key: 'approvalRate', width: 16 },
+      { key: 'stpRate', width: 14 },
+      { key: 'avgResponseHours', width: 18 },
+      { key: 'frictionLevel', width: 15 }
+    ];
+
+    payerSheet.mergeCells('A1:K1');
+    const payerTitle = payerSheet.getCell('A1');
+    payerTitle.value = 'Payer Adjudication Matrix';
+    payerTitle.font = { size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    payerTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    payerTitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    payerSheet.getRow(1).height = 28;
+
+    payerSheet.addRow([]);
+
+    const payerHeaderRow = payerSheet.addRow([
+      'Payer ID',
+      'Payer Name',
+      'Payer Type',
+      'Total Cases',
+      'Submitted Cases',
+      'Approved Cases',
+      'Denied Cases',
+      'Approval Rate (%)',
+      'STP Rate (%)',
+      'Avg Response (hrs)',
+      'Friction Level'
     ]);
+    payerHeaderRow.height = 24;
+    payerHeaderRow.eachCell((cell, colNumber) => {
+      cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+      cell.alignment = { vertical: 'middle', horizontal: colNumber >= 4 ? 'center' : 'left', indent: colNumber >= 4 ? 0 : 1 };
+      cell.border = thinBorder;
+    });
 
-    const csvContent = [
-      'PRIOR AUTHORIZATION PERFORMANCE & OPERATIONAL ANALYTICS REPORT',
-      `Generated: ${new Date().toLocaleString()}`,
-      `Filter Date Range: ${dateRange}, Payer: ${selectedPayer}, Procedure: ${selectedProcedure}`,
-      '',
-      `EXECUTIVE KPIS:`,
-      `Straight-Through Processing (STP) Rate,${kpis.stpRate != null ? `${kpis.stpRate.toFixed(1)}%` : 'N/A'}`,
-      `First-Pass Approval Rate,${kpis.firstPassRate != null ? `${kpis.firstPassRate.toFixed(1)}%` : 'N/A'}`,
-      `Average Turnaround Time (TAT),${kpis.avgTat != null ? `${kpis.avgTat.toFixed(2)} hours` : 'N/A'}`,
-      `Active Appeal Win Rate,${kpis.appealWinRate != null ? `${kpis.appealWinRate.toFixed(1)}%` : 'N/A'}`,
-      `Total Procedure Value Submitted,$${financialMetrics.totalProcedureValue.toLocaleString()}`,
-      `Payer Covered Benefit (Patient Savings),$${financialMetrics.payerCoveredValue.toLocaleString()}`,
-      '',
-      headers.join(','),
-      ...rows.map(r => r.join(','))
-    ].join('\n');
+    payerMatrix.forEach((p, idx) => {
+      const row = payerSheet.addRow([
+        p.id,
+        p.name,
+        p.type,
+        p.totalCases,
+        p.submittedCount,
+        p.approved,
+        p.denied,
+        p.approvalRate != null ? p.approvalRate / 100 : 'N/A',
+        p.stpRate != null ? p.stpRate / 100 : 'N/A',
+        p.avgResponseHours != null ? p.avgResponseHours : 'N/A',
+        p.frictionLevel
+      ]);
+      row.height = 20;
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      if (typeof row.getCell(8).value === 'number') row.getCell(8).numFmt = '0%';
+      if (typeof row.getCell(9).value === 'number') row.getCell(9).numFmt = '0%';
+      if (typeof row.getCell(10).value === 'number') row.getCell(10).numFmt = '0.0';
+
+      row.eachCell((cell, colNumber) => {
+        cell.font = { size: 10, bold: colNumber === 2, color: { argb: 'FF0F172A' } };
+        cell.border = thinBorder;
+        cell.alignment = { vertical: 'middle', horizontal: colNumber >= 4 ? 'center' : 'left', indent: colNumber >= 4 ? 0 : 1 };
+        if (idx % 2 === 1) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        }
+      });
+
+      const frictionCell = row.getCell(11);
+      if (p.frictionLevel === 'Low') {
+        frictionCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+        frictionCell.font = { size: 10, bold: true, color: { argb: 'FF047857' } };
+      } else if (p.frictionLevel === 'Moderate') {
+        frictionCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFBEB' } };
+        frictionCell.font = { size: 10, bold: true, color: { argb: 'FFB45309' } };
+      } else if (p.frictionLevel === 'High') {
+        frictionCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF1F2' } };
+        frictionCell.font = { size: 10, bold: true, color: { argb: 'FFBE123C' } };
+      }
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `priorauth-performance-analytics-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `priorauth-performance-analytics-${new Date().toISOString().slice(0, 10)}.xlsx`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const printReport = () => {
@@ -878,12 +1087,12 @@ export default function Analytics() {
           </button>
 
           <button
-            onClick={exportCsv}
+            onClick={exportExcel}
             className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition"
-            title="Export CSV dataset"
+            title="Export Excel workbook (.xlsx)"
           >
             <Download size={14} className="text-slate-500" />
-            <span>Export CSV</span>
+            <span>Export Excel</span>
           </button>
 
           <button
@@ -921,8 +1130,8 @@ export default function Analytics() {
                   onClick={() => setDateRange(tab.id as any)}
                   className={cn(
                     "px-3 py-1 text-xs font-medium rounded-md transition",
-                    dateRange === tab.id 
-                      ? "bg-white text-slate-900 shadow-xs font-semibold" 
+                    dateRange === tab.id
+                      ? "bg-white text-slate-900 shadow-xs font-semibold"
                       : "text-slate-600 hover:text-slate-900"
                   )}
                 >
@@ -1018,29 +1227,17 @@ export default function Analytics() {
       -------------------------------------------------------------- */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* STP Rate Card */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative overflow-hidden flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Straight-Through Processing
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+                <span>Straight-Through Processing</span>
+                <InfoTooltip text="Percentage of submitted cases processed end-to-end without manual human edits, evidence uploads, or review interventions." />
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.stpRate != null ? `${kpis.stpRate.toFixed(1)}%` : '—'}
                 </span>
-                {kpis.submittedCount === 0 ? (
-                  <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                    No Submissions
-                  </span>
-                ) : (kpis.stpRate ?? 0) >= 60 ? (
-                  <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    Zero Touch
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                    Assisted
-                  </span>
-                )}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
@@ -1054,37 +1251,25 @@ export default function Analytics() {
           </div>
           {/* Subtle Progress Bar */}
           <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div 
-              className="bg-emerald-500 h-full rounded-full transition-all duration-500" 
-              style={{ width: `${Math.min(100, Math.max(0, kpis.stpRate || 0))}%` }} 
+            <div
+              className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.min(100, Math.max(0, kpis.stpRate || 0))}%` }}
             />
           </div>
         </div>
 
         {/* First-Pass Approval Rate Card */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative overflow-hidden flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                First-Pass Approval Rate
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+                <span>First-Pass Approval Rate</span>
+                <InfoTooltip text="Percentage of decided cases approved on initial submission without prior denials or appeals." />
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.firstPassRate != null ? `${kpis.firstPassRate.toFixed(1)}%` : '—'}
                 </span>
-                {kpis.decidedCount === 0 ? (
-                  <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                    No Decisions
-                  </span>
-                ) : (kpis.firstPassRate ?? 0) >= 85 ? (
-                  <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                    Target Met
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                    Target: &gt;85%
-                  </span>
-                )}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
@@ -1097,19 +1282,20 @@ export default function Analytics() {
             <span className="font-semibold text-slate-800">{kpis.firstPassApprovedCount} / {kpis.decidedCount} decided</span>
           </div>
           <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div 
-              className="bg-blue-600 h-full rounded-full transition-all duration-500" 
-              style={{ width: `${Math.min(100, Math.max(0, kpis.firstPassRate || 0))}%` }} 
+            <div
+              className="bg-blue-600 h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.min(100, Math.max(0, kpis.firstPassRate || 0))}%` }}
             />
           </div>
         </div>
 
         {/* Average Turnaround Time (TAT) Card */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative overflow-hidden flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Average Turnaround (TAT)
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+                <span>Average Turnaround (TAT)</span>
+                <InfoTooltip text="Average elapsed hours from case creation to final insurer decision." />
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -1122,15 +1308,6 @@ export default function Analytics() {
                     '—'
                   )}
                 </span>
-                {kpis.avgTat != null ? (
-                  <span className="text-xs font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                    Real-time
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                    No Determinations
-                  </span>
-                )}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
@@ -1145,37 +1322,25 @@ export default function Analytics() {
             </span>
           </div>
           <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div 
-              className="bg-indigo-500 h-full rounded-full transition-all duration-500" 
-              style={{ width: `${kpis.avgTat != null ? Math.min(100, (kpis.avgTat / 24) * 100) : 0}%` }} 
+            <div
+              className="bg-indigo-500 h-full rounded-full transition-all duration-500"
+              style={{ width: `${kpis.avgTat != null ? Math.min(100, (kpis.avgTat / 24) * 100) : 0}%` }}
             />
           </div>
         </div>
 
         {/* Active Appeal Win Rate Card */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative overflow-hidden flex flex-col justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Appeal Overturn Rate
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+                <span>Appeal Overturn Rate</span>
+                <InfoTooltip text="Percentage of appealed denials that were subsequently overturned and approved." />
               </span>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.appealWinRate != null ? `${kpis.appealWinRate.toFixed(1)}%` : '—'}
                 </span>
-                {kpis.appealedCount === 0 ? (
-                  <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                    No Appeals
-                  </span>
-                ) : (kpis.appealWinRate ?? 0) >= 70 ? (
-                  <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    High Win Rate
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
-                    Overturned
-                  </span>
-                )}
               </div>
             </div>
             <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
@@ -1188,9 +1353,9 @@ export default function Analytics() {
             <span className="font-semibold text-slate-800">{kpis.wonAppealsCount} / {kpis.appealedCount} appealed</span>
           </div>
           <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div 
-              className="bg-purple-600 h-full rounded-full transition-all duration-500" 
-              style={{ width: `${Math.min(100, Math.max(0, kpis.appealWinRate || 0))}%` }} 
+            <div
+              className="bg-purple-600 h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.min(100, Math.max(0, kpis.appealWinRate || 0))}%` }}
             />
           </div>
         </div>
@@ -1261,7 +1426,10 @@ export default function Analytics() {
               {/* Step drop-off indicator */}
               {idx < throughputFunnel.length - 1 && (
                 <div className="mt-3 pt-2.5 border-t border-black/5 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Drop-off:</span>
+                  <span className="inline-flex items-center gap-1">
+                    <span>Drop-off:</span>
+                    <InfoTooltip text={`Percentage of cases at this stage that have not advanced to the next step (${step.dropReason}).`} />
+                  </span>
                   <span className="font-semibold text-rose-600">{step.dropPct}%</span>
                 </div>
               )}
@@ -1283,7 +1451,7 @@ export default function Analytics() {
                 Payer Adjudication Matrix & Friction Index
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Comparative approval benchmarks, straight-through performance, and denial code distribution per payer.
+                Comparative approval benchmarks, straight-through performance, and turnaround per payer.
               </p>
             </div>
             <span className="text-xs text-slate-500">
@@ -1298,16 +1466,30 @@ export default function Analytics() {
                   <th className="px-4 py-3">Payer Name & Category</th>
                   <th className="px-3 py-3 text-center">Cases</th>
                   <th className="px-3 py-3">Approval Rate</th>
-                  <th className="px-3 py-3 text-center">STP Rate</th>
-                  <th className="px-3 py-3 text-center">Avg Response</th>
-                  <th className="px-3 py-3">Top Denial Code</th>
-                  <th className="px-3 py-3 text-center">Friction</th>
+                  <th className="px-3 py-3 text-center">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <span>STP Rate</span>
+                      <InfoTooltip position="bottom" text="Straight-Through Processing: % of submitted cases handled end-to-end without manual human intervention." />
+                    </span>
+                  </th>
+                  <th className="px-3 py-3 text-center">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <span>Avg Response</span>
+                      <InfoTooltip position="bottom" text="Average hours from case creation to final insurer approval or denial." />
+                    </span>
+                  </th>
+                  <th className="px-3 py-3 text-center">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <span>Friction</span>
+                      <InfoTooltip position="bottom" text="Payer friction level based on denial rate (>25% High, 10–25% Moderate) and response time (>3h High, >2h Moderate)." />
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {payerMatrix.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400 italic">
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400 italic">
                       No payer adjudication records match the active filter criteria.
                     </td>
                   </tr>
@@ -1335,13 +1517,13 @@ export default function Analytics() {
                               <span className="text-[11px] text-slate-500">({payer.approved} of {payer.decided})</span>
                             </div>
                             <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                              <div 
+                              <div
                                 className={cn(
                                   "h-full rounded-full",
                                   payer.approvalRate >= 80 ? "bg-emerald-500" :
-                                  payer.approvalRate >= 60 ? "bg-amber-500" : "bg-rose-500"
-                                )} 
-                                style={{ width: `${Math.min(100, payer.approvalRate)}%` }} 
+                                    payer.approvalRate >= 60 ? "bg-amber-500" : "bg-rose-500"
+                                )}
+                                style={{ width: `${Math.min(100, payer.approvalRate)}%` }}
                               />
                             </div>
                           </>
@@ -1358,28 +1540,13 @@ export default function Analytics() {
                         {payer.avgResponseHours != null ? `${payer.avgResponseHours.toFixed(1)} hrs` : '—'}
                       </td>
 
-                      <td className="px-3 py-3">
-                        {payer.topDenialCode !== 'None' ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-                              {payer.topDenialCode}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              ({payer.topDenialFreq}x)
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 italic">None</span>
-                        )}
-                      </td>
-
                       <td className="px-3 py-3 text-center">
                         {payer.frictionLevel !== '—' ? (
                           <span className={cn(
                             "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider",
                             payer.frictionLevel === 'Low' ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
-                            payer.frictionLevel === 'Moderate' ? "bg-amber-50 text-amber-700 border border-amber-200" :
-                            "bg-rose-50 text-rose-700 border border-rose-200"
+                              payer.frictionLevel === 'Moderate' ? "bg-amber-50 text-amber-700 border border-amber-200" :
+                                "bg-rose-50 text-rose-700 border border-rose-200"
                           )}>
                             {payer.frictionLevel}
                           </span>
@@ -1441,12 +1608,12 @@ export default function Analytics() {
 
                     {/* Horizontal Bar */}
                     <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className={cn(
                           "h-full rounded-full transition-all duration-500",
                           idx === 0 ? "bg-rose-600" : idx === 1 ? "bg-rose-500" : "bg-amber-500"
-                        )} 
-                        style={{ width: `${Math.min(100, item.percentage)}%` }} 
+                        )}
+                        style={{ width: `${Math.min(100, item.percentage)}%` }}
                       />
                     </div>
 
@@ -1547,8 +1714,8 @@ export default function Analytics() {
         </div>
 
         {/* Breakdown by Procedural Modality */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-between">
+        <div className="border border-slate-200 rounded-lg">
+          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-between rounded-t-lg">
             <span>Procedure Category Value Breakdown</span>
             <span>Fee Schedule: FS-STD-2026</span>
           </div>
@@ -1559,7 +1726,15 @@ export default function Analytics() {
                 <th className="px-4 py-2.5">CPT Code</th>
                 <th className="px-4 py-2.5 text-center">Case Volume</th>
                 <th className="px-4 py-2.5 text-right">Aggregate Allowed Value</th>
-                <th className="px-4 py-2.5 text-right">% Total Care Dollars</th>
+                <th className="px-4 py-2.5 text-right">
+                  <span className="inline-flex items-center justify-end gap-1">
+                    <span>% Total Care Dollars</span>
+                    <InfoTooltip
+                      align="right"
+                      text="Share of Total Care Value Submitted represented by this procedure: (Aggregate Allowed Value / Total Care Value Submitted) × 100."
+                    />
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1571,8 +1746,8 @@ export default function Analytics() {
                 </tr>
               ) : (
                 financialMetrics.procedureRows.map(pr => {
-                  const pct = financialMetrics.totalProcedureValue > 0 
-                    ? Math.round((pr.totalValue / financialMetrics.totalProcedureValue) * 100) 
+                  const pct = financialMetrics.totalProcedureValue > 0
+                    ? Math.round((pr.totalValue / financialMetrics.totalProcedureValue) * 100)
                     : 0;
                   return (
                     <tr key={pr.id} className="hover:bg-slate-50/60">
@@ -1618,7 +1793,7 @@ export default function Analytics() {
             <>
               <div className="w-full bg-slate-100 h-3 rounded-full flex overflow-hidden">
                 {humanTouchpoints.map((tp) => (
-                  <div 
+                  <div
                     key={tp.name}
                     className={cn(tp.color, "h-full transition-all")}
                     style={{ width: `${tp.pct}%` }}

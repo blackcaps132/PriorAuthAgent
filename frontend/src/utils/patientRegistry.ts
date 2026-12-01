@@ -24,6 +24,7 @@ export interface PatientDocumentRecord {
 
 export interface PatientProfile {
   id: string;
+  mrn: string;
   name: string;
   firstName: string;
   lastName: string;
@@ -52,6 +53,7 @@ export interface PatientProfile {
 export const PATIENT_PROFILES: Record<string, PatientProfile> = {
   'PATIENT_01_KNEE_PERFECT': {
     id: 'PATIENT_01_KNEE_PERFECT',
+    mrn: '10048201',
     name: 'John PerfectKnee',
     firstName: 'John',
     lastName: 'PerfectKnee',
@@ -130,6 +132,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_02_KNEE_MISSING': {
     id: 'PATIENT_02_KNEE_MISSING',
+    mrn: '10048202',
     name: 'Jane MissingKnee',
     firstName: 'Jane',
     lastName: 'MissingKnee',
@@ -197,6 +200,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_03_SPINE_PERFECT': {
     id: 'PATIENT_03_SPINE_PERFECT',
+    mrn: '10048203',
     name: 'Robert PerfectSpine',
     firstName: 'Robert',
     lastName: 'PerfectSpine',
@@ -275,6 +279,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_04_SPINE_MISSING': {
     id: 'PATIENT_04_SPINE_MISSING',
+    mrn: '10048204',
     name: 'Mary MissingSpine',
     firstName: 'Mary',
     lastName: 'MissingSpine',
@@ -331,6 +336,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_05_CHEST_PERFECT': {
     id: 'PATIENT_05_CHEST_PERFECT',
+    mrn: '10048205',
     name: 'David PerfectChest',
     firstName: 'David',
     lastName: 'PerfectChest',
@@ -398,6 +404,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_06_CHEST_MISSING': {
     id: 'PATIENT_06_CHEST_MISSING',
+    mrn: '10048206',
     name: 'Susan MissingChest',
     firstName: 'Susan',
     lastName: 'MissingChest',
@@ -454,6 +461,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_07_SURGERY_PERFECT': {
     id: 'PATIENT_07_SURGERY_PERFECT',
+    mrn: '10048207',
     name: 'James PerfectSurgery',
     firstName: 'James',
     lastName: 'PerfectSurgery',
@@ -530,6 +538,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_08_SURGERY_MISSING': {
     id: 'PATIENT_08_SURGERY_MISSING',
+    mrn: '10048208',
     name: 'Linda MissingSurgery',
     firstName: 'Linda',
     lastName: 'MissingSurgery',
@@ -605,6 +614,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_09_PT_PERFECT': {
     id: 'PATIENT_09_PT_PERFECT',
+    mrn: '10048209',
     name: 'Michael PerfectPT',
     firstName: 'Michael',
     lastName: 'PerfectPT',
@@ -672,6 +682,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
 
   'PATIENT_10_PT_MISSING': {
     id: 'PATIENT_10_PT_MISSING',
+    mrn: '10048210',
     name: 'Sarah MissingPT',
     firstName: 'Sarah',
     lastName: 'MissingPT',
@@ -734,8 +745,12 @@ export function getPatientProfile(patientId: string): PatientProfile | null {
 
   // Graceful fallback for dynamic or newly created patients
   const cleanId = patientId.replace(/_/g, ' ');
+  const numericHash = Math.abs(
+    patientId.split('').reduce((acc, ch) => ((acc << 5) - acc + ch.charCodeAt(0)) | 0, 0)
+  );
   return {
     id: patientId,
+    mrn: String((numericHash % 90000000) + 10000000),
     name: cleanId,
     firstName: cleanId.split(' ')[0] || cleanId,
     lastName: cleanId.split(' ').slice(1).join(' ') || '',
@@ -784,7 +799,7 @@ ST. JUDE REGIONAL RADIOLOGY & IMAGING INSTITUTE
 DEPARTMENT OF DIAGNOSTIC RADIOLOGY
 ================================================================================
 PATIENT NAME: ${patient.name}
-MEDICAL RECORD NUMBER (MRN): ${patient.id}
+MEDICAL RECORD NUMBER (MRN): ${patient.mrn}
 DOB: ${patient.dob} (Age ${patient.age}) | GENDER: ${patient.gender}
 DATE OF SERVICE: ${doc.date}
 ACCESSION NO: RAD-${doc.id.toUpperCase()}
@@ -831,7 +846,7 @@ Status: FINAL / VERIFIED CLINICAL REPORT`;
 PEAK PERFORMANCE REHABILITATION & PHYSIATRY
 OUTPATIENT PHYSICAL THERAPY DISCHARGE & PROGRESS SUMMARY
 ================================================================================
-PATIENT: ${patient.name} | MRN: ${patient.id}
+PATIENT: ${patient.name} | MRN: ${patient.mrn}
 DOB: ${patient.dob} (Age ${patient.age})
 REFERRING PROVIDER: ${patient.pcp.name}
 CLINICAL SPECIALIST: Alex Chen, PT, DPT (Lic #: PT-992014)
@@ -875,7 +890,7 @@ DATE OF ORDER: ${doc.date}
 
 PATIENT INFORMATION:
 Patient Name: ${patient.name} | DOB: ${patient.dob}
-MRN: ${patient.id} | Primary Insurance: ${patient.primaryInsurance} (ID: ${patient.memberId})
+MRN: ${patient.mrn} | Primary Insurance: ${patient.primaryInsurance} (ID: ${patient.memberId})
 
 ORDER SPECIFICATION:
 Rx: Physical Therapy Evaluation and Treatment (CPT 97110)
@@ -898,7 +913,7 @@ CLINICAL INTAKE & SPECIALTY CONSULTATION NOTE
 FACILITY: ${patient.pcp.clinic}
 ATTENDING PHYSICIAN: ${patient.pcp.name} (NPI: ${patient.pcp.npi})
 DATE OF ENCOUNTER: ${doc.date}
-PATIENT: ${patient.name} | MRN: ${patient.id} | DOB: ${patient.dob}
+PATIENT: ${patient.name} | MRN: ${patient.mrn} | DOB: ${patient.dob}
 INSURANCE: ${patient.primaryInsurance} | MEMBER ID: ${patient.memberId}
 ================================================================================
 

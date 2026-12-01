@@ -80,6 +80,7 @@ export default function PatientList() {
       return (
         p.name.toLowerCase().includes(q) ||
         p.id.toLowerCase().includes(q) ||
+        p.mrn.toLowerCase().includes(q) ||
         p.condition.toLowerCase().includes(q) ||
         p.memberId.toLowerCase().includes(q) ||
         p.cptCode.includes(q) ||
@@ -211,12 +212,14 @@ export default function PatientList() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Patient Name & Demographics</th>
-                  <th className="py-3 px-4">MRN / ID</th>
-                  <th className="py-3 px-4">Primary Clinical Indication</th>
-                  <th className="py-3 px-4">Primary Payer</th>
-                  <th className="py-3 px-4">Prior Auth Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-3">Patient Name</th>
+                  <th className="py-3 px-3">Age / Sex</th>
+                  <th className="py-3 px-3">MRN</th>
+                  <th className="py-3 px-3">Payer Member ID</th>
+                  <th className="py-3 px-3">Policy</th>
+                  <th className="py-3 px-3">Primary Payer</th>
+                  <th className="py-3 px-3">Prior Auth Status</th>
+                  <th className="py-3 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -230,8 +233,8 @@ export default function PatientList() {
                       onClick={() => navigate(`/patients/${patient.id}`)}
                       className="hover:bg-blue-50/40 cursor-pointer transition-colors group"
                     >
-                      {/* Name & Demographics */}
-                      <td className="py-3.5 px-4">
+                      {/* Patient Name & DOB */}
+                      <td className="py-3.5 px-3">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-xs text-slate-700 shrink-0 group-hover:border-blue-300 group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
                             {initials}
@@ -240,52 +243,60 @@ export default function PatientList() {
                             <div className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
                               {patient.name}
                             </div>
-                            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                              <span>DOB: {patient.dob}</span>
-                              <span>•</span>
-                              <span>Age: {patient.age}</span>
-                              <span>•</span>
-                              <span>{patient.gender}</span>
+                            <div className="text-xs text-slate-500 mt-0.5">
+                              DOB: {patient.dob}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* MRN & Member ID */}
-                      <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                            {patient.id}
-                          </span>
-                          <CopyButton text={patient.id} label="MRN" />
+                      {/* Age & Sex */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="text-xs font-semibold text-slate-800">
+                          {patient.age} yrs
                         </div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-1">
-                          Member: {patient.memberId}
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {patient.gender}
                         </div>
                       </td>
 
-                      {/* Clinical Indication */}
-                      <td className="py-3.5 px-4">
-                        <div className="text-xs font-medium text-slate-800 line-clamp-1" title={patient.condition}>
-                          {patient.condition}
+                      {/* MRN */}
+                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            {patient.mrn}
+                          </span>
+                          <CopyButton text={patient.mrn} title="Copy MRN" />
                         </div>
-                        <div className="text-[11px] text-blue-600 font-mono mt-0.5">
-                          CPT {patient.cptCode} — {patient.registeredProcedureName.split('(')[0]}
+                      </td>
+
+                      {/* Payer Member ID */}
+                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            {patient.memberId}
+                          </span>
+                          <CopyButton text={patient.memberId} title="Copy Member ID" />
+                        </div>
+                      </td>
+
+                      {/* Policy */}
+                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-xs text-slate-700">
+                            {patient.policyNumber}
+                          </span>
+                          <CopyButton text={patient.policyNumber} title="Copy Policy Number" />
                         </div>
                       </td>
 
                       {/* Primary Payer */}
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                          {formatPayerLabel(patient.insurancePayerId)}
-                        </span>
-                        <div className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[140px]" title={patient.primaryInsurance}>
-                          {patient.primaryInsurance}
-                        </div>
+                      <td className="py-3.5 px-3 text-xs font-medium text-slate-800 whitespace-nowrap">
+                        {formatPayerLabel(patient.insurancePayerId).replace(/\s*\([^)]*\)$/, '')}
                       </td>
 
                       {/* Prior Auth Status */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-3">
                         {stats.total === 0 ? (
                           <span className="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
@@ -318,7 +329,7 @@ export default function PatientList() {
                       </td>
 
                       {/* Action */}
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-3 text-right">
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:text-blue-700 transition-colors">
                           <span>View Chart</span>
                           <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />

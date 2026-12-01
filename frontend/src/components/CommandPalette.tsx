@@ -245,15 +245,16 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         if (!q) return false; // only show patients when actively searching
         const name = (p.name || '').toLowerCase();
         const pid = (p.id || '').toLowerCase();
+        const mrn = (p.mrn || '').toLowerCase();
         const dob = (p.dob || '').toLowerCase();
-        return name.includes(q) || pid.includes(q) || dob.includes(q);
+        return name.includes(q) || pid.includes(q) || mrn.includes(q) || dob.includes(q);
       })
       .slice(0, 4)
       .map(p => ({
         id: `patient-${p.id}`,
         type: 'PATIENT',
         title: p.name,
-        subtitle: `DOB: ${p.dob} • MRN: ${p.id}`,
+        subtitle: `DOB: ${p.dob} • MRN: ${p.mrn}`,
         badge: 'Patient 360',
         icon: User,
         onSelect: () => {
