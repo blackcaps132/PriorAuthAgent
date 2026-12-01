@@ -4,6 +4,7 @@ import type { AppealResponse, DocumentResponse, CaseSummary } from '../../types/
 import { CheckCircle, XCircle, Edit, Bot, FileSignature, AlertCircle, Sparkles, Paperclip, FileText, Plus } from 'lucide-react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmModal, ToastNotification, type ToastMessage } from '../../components/ConfirmDialog';
+import { MarkdownRenderer } from '../../components/MarkdownRenderer';
 
 export function AppealPanel({ caseId, onUpdate, currentStage, caseSummary }: { caseId: string, onUpdate: () => void, currentStage: string, caseSummary?: CaseSummary }) {
   const [data, setData] = useState<AppealResponse | null>(null);
@@ -306,8 +307,12 @@ export function AppealPanel({ caseId, onUpdate, currentStage, caseSummary }: { c
               </div>
             </div>
           ) : (
-            <div className="bg-slate-50/50 border border-slate-200 rounded-xl p-8 font-serif text-[15px] leading-relaxed whitespace-pre-wrap text-slate-800 shadow-inner max-w-4xl mx-auto">
-              {data.appeal_draft?.content || "No draft content generated."}
+            <div className="bg-slate-50/50 border border-slate-200 rounded-xl p-8 font-serif text-[15px] leading-relaxed text-slate-800 shadow-inner max-w-4xl mx-auto">
+              {data.appeal_draft?.content ? (
+                <MarkdownRenderer content={data.appeal_draft.content} />
+              ) : (
+                <p className="text-slate-500 italic">No draft content generated.</p>
+              )}
             </div>
           )}
         </div>
