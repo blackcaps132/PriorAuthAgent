@@ -224,26 +224,25 @@ export default function Analytics() {
     return false;
   };
 
-  // Helper to determine if a case was Straight-Through Processed (zero human gates before submission)
+  // Helper to determine if a case was Straight-Through Processed (zero rework/interventions before submission;
+  // routine human packet sign-off without edits still qualifies)
   const isStraightThroughProcessed = (c: CaseSummary): boolean => {
     if (!isSubmittedCase(c)) return false;
 
     const caseEvents = auditByCase.get(c.case_id) || [];
-    // Human actions that violate STP
-    const humanGateActions = [
-      'PACKET_REVIEW_APPROVED',
+    // Human rework/intervention actions that violate STP
+    const humanInterventionActions = [
       'PACKET_REVIEW_EDITED',
       'EVIDENCE_UPLOADED',
       'INTAKE_REVIEW_REQUIRED',
       'INTAKE_CONFLICT_DETECTED'
     ];
 
-    const hadHumanGate = caseEvents.some(e =>
-      humanGateActions.includes(e.event_type) ||
-      (e.actor !== 'System' && e.actor !== 'AI_Agent' && e.actor !== 'Automated_Scheduler' && e.event_type.includes('APPROVED'))
+    const hadIntervention = caseEvents.some(e =>
+      humanInterventionActions.includes(e.event_type)
     );
 
-    return !hadHumanGate;
+    return !hadIntervention;
   };
 
   // -------------------------------------------------------------
@@ -1469,7 +1468,7 @@ export default function Analytics() {
                   <th className="px-3 py-3 text-center">
                     <span className="inline-flex items-center justify-center gap-1">
                       <span>STP Rate</span>
-                      <InfoTooltip position="bottom" text="Straight-Through Processing: % of submitted cases handled end-to-end without manual human intervention." />
+                      <InfoTooltip position="bottom" text="Straight-Through Processing: % of submitted cases prepared end-to-end by AI and approved without edits, evidence uploads, or intake conflicts." />
                     </span>
                   </th>
                   <th className="px-3 py-3 text-center">
@@ -1481,7 +1480,7 @@ export default function Analytics() {
                   <th className="px-3 py-3 text-center">
                     <span className="inline-flex items-center justify-center gap-1">
                       <span>Friction</span>
-                      <InfoTooltip position="bottom" text="Payer friction level based on denial rate (>25% High, 10–25% Moderate) and response time (>3h High, >2h Moderate)." />
+                      <InfoTooltip position="bottom" align="right" text="Payer friction level based on denial rate (>25% High, 10–25% Moderate) and response time (>3h High, >2h Moderate)." />
                     </span>
                   </th>
                 </tr>

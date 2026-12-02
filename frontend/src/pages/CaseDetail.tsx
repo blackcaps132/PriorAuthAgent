@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useLocation } from 'react-router-dom';
 import apiClient from '../api/client';
 import type { CaseSummary, WorkflowStatus } from '../types/domain';
 import { IntakePanel } from './CaseDetailPanels/IntakePanel';
@@ -22,26 +22,38 @@ const STEP_COUNT = 6;
 
 export default function CaseDetail() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const initialTab = (location.state as { initialTab?: string } | null)?.initialTab || 'overview';
   const [summary, setSummary] = useState<CaseSummary | null>(null);
   const [workflow, setWorkflow] = useState<WorkflowStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<string>(initialTab);
 
   const fetchState = () => {
     if (!id) return;
-    Promise.all([
-      apiClient.get(`/cases/${id}`),
-      apiClient.get(`/cases/${id}/workflow`)
-    ])
-      .then(([sumRes, wfRes]) => {
-        setSummary(sumRes.data.data);
-        setWorkflow(wfRes.data);
+    apiClient.get(`/cases/${id}`)
+      .then((sumRes) => {
+        const caseData: CaseSummary = sumRes.data.data;
+        setSummary(caseData);
+        if (caseData?.workflow) {
+          setWorkflow({
+            case_id: id,
+            workflow_status: caseData.workflow.status,
+            current_stage: caseData.workflow.current_stage,
+            human_action_required: caseData.workflow.human_action_required,
+            required_action: null,
+            created_at: caseData.created_at || '',
+            updated_at: caseData.updated_at || '',
+          });
+        }
       })
       .catch(console.error)
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
+    setActiveTab(initialTab);
+    lastStageRef.current = null;
     fetchState();
   }, [id]);
 
@@ -57,17 +69,40 @@ export default function CaseDetail() {
       Boolean(summary?.insurer?.is_reconsideration_pending) ||
       (activeTab === 'decision' && !summary?.insurer?.decision);
 
-    const isRunning =
-      isWaitingForInsurer || (
-        workflow.workflow_status !== 'COMPLETED' &&
-        workflow.workflow_status !== 'CREATED' &&
-        workflow.workflow_status !== 'INTAKE_COMPLETED' &&
-        workflow.workflow_status !== 'INTAKE_CONFLICT' &&
-        !workflow.human_action_required
-      );
+    const activeAiStages = new Set([
+      'intake_node',
+      'policy_node',
+      'evidence_node',
+      'packet_node',
+      'submission_node',
+      'status_appeal_node',
+      'appeal_node',
+      'appeal_submission_node',
+      'cost_estimator_node',
+    ]);
 
-    if (isRunning) {
-      const interval = setInterval(fetchState, 2500);
+    const isActivelyRunning =
+      !isWaitingForInsurer &&
+      !workflow.human_action_required &&
+      activeAiStages.has(workflow.current_stage) &&
+      workflow.workflow_status !== 'COMPLETED' &&
+      workflow.workflow_status !== 'CREATED' &&
+      workflow.workflow_status !== 'INTAKE_COMPLETED' &&
+      workflow.workflow_status !== 'INTAKE_CONFLICT' &&
+      workflow.workflow_status !== 'POLICY_NOT_FOUND' &&
+      workflow.workflow_status !== 'POLICY_UNCERTAIN';
+
+    if (isActivelyRunning) {
+      const interval = setInterval(() => {
+        if (!document.hidden) fetchState();
+      }, 5000);
+      return () => clearInterval(interval);
+    }
+
+    if (isWaitingForInsurer) {
+      const interval = setInterval(() => {
+        if (!document.hidden) fetchState();
+      }, 3600000);
       return () => clearInterval(interval);
     }
   }, [id, workflow?.workflow_status, workflow?.current_stage, workflow?.human_action_required, summary?.insurer?.decision, summary?.insurer?.is_reconsideration_pending, activeTab]);
@@ -77,13 +112,6 @@ export default function CaseDetail() {
   // Auto-navigate to tabs based on workflow stage
   useEffect(() => {
     if (!workflow) return;
-
-    // Initial auto-switch from overview to intake when still in intake phase
-    if (['CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(workflow.workflow_status) && activeTab === 'overview' && !lastStageRef.current) {
-      setActiveTab('intake');
-      lastStageRef.current = workflow.current_stage;
-      return;
-    }
 
     if (lastStageRef.current && lastStageRef.current !== workflow.current_stage) {
       const stage = workflow.current_stage;
@@ -111,6 +139,7 @@ export default function CaseDetail() {
   // Map every graph node (including the human gates) onto a visible step, so
   // pausing at a gate still shows the preceding stages as completed.
   const STAGE_TO_STEP: Record<string, number> = {
+    NOT_STARTED: 0,
     intake_node: 0,
     policy_node: 1,
     evidence_node: 2,
@@ -132,13 +161,21 @@ export default function CaseDetail() {
     workflow.workflow_status === 'POLICY_UNCERTAIN' ||
     (workflow.current_stage === 'policy_node' && workflow.human_action_required);
 
-  const isFinished = workflow.current_stage === 'COMPLETED' && !isPolicyNotFound;
+  const isPreStart =
+    ['CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(workflow.workflow_status) ||
+    workflow.current_stage === 'NOT_STARTED';
+
+  const isFinished = workflow.current_stage === 'COMPLETED' && !isPolicyNotFound && !isPreStart;
   const currentStageIndex = isFinished
     ? STEP_COUNT
     : (isPolicyNotFound ? 1 : STAGE_TO_STEP[workflow.current_stage] ?? 0);
 
   const getStepStatus = (index: number): Step['status'] => {
-    if (index === 0) return 'completed';
+    if (index === 0) {
+      if (workflow.workflow_status === 'CREATED') return 'current';
+      if (workflow.workflow_status === 'INTAKE_CONFLICT') return 'warning';
+      return 'completed';
+    }
     if (index === 1) {
       if (isPolicyNotFound) return 'error';
       if (currentStageIndex === 1) {

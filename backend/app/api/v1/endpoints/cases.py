@@ -128,10 +128,12 @@ def get_cases(
                 else:
                     is_human_gate = True
                 
-            if workflow_status == "CREATED":
+            if state.next:
+                current_stage = state.next[0]
+            elif workflow_status in ("CREATED", "INTAKE_COMPLETED", "INTAKE_CONFLICT"):
                 current_stage = "NOT_STARTED"
             else:
-                current_stage = state.next[0] if state.next else "COMPLETED"
+                current_stage = "COMPLETED"
                 
             base_case["workflow"] = {
                 "status": workflow_status,
@@ -399,10 +401,14 @@ def get_case(
         "WAITING_FOR_INSURER" if appeal_active 
         else vals.get("workflow_status", db_case.status.value if db_case.status else "CREATED")
     )
-    active_current_stage = (
-        "wait_for_insurer_gate" if appeal_active
-        else (state.next[0] if state.next else "COMPLETED")
-    )
+    if appeal_active:
+        active_current_stage = "wait_for_insurer_gate"
+    elif state.next:
+        active_current_stage = state.next[0]
+    elif active_workflow_status in ("CREATED", "INTAKE_COMPLETED", "INTAKE_CONFLICT"):
+        active_current_stage = "NOT_STARTED"
+    else:
+        active_current_stage = "COMPLETED"
 
     return StandardResponse(
             success=True,

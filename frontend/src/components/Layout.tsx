@@ -18,6 +18,7 @@ export function Sidebar() {
 
   useEffect(() => {
     const checkStatus = () => {
+      if (document.hidden) return;
       apiClient.get('/system/status')
         .then((res) => {
           setSystemStatus(res.data);
@@ -29,7 +30,7 @@ export function Sidebar() {
     };
 
     checkStatus();
-    const interval = setInterval(checkStatus, 25000);
+    const interval = setInterval(checkStatus, 120000);
     return () => clearInterval(interval);
   }, []);
 
@@ -78,7 +79,7 @@ export function Sidebar() {
           <div className="w-8 h-8 rounded bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
             <Activity className="text-white" size={18} />
           </div>
-          <span className="font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">PriorAuth AI</span>
+          <span className="font-bold text-lg tracking-tight text-white">PriorAuth AI</span>
         </div>
         
         {/* Real System Health Indicator */}
@@ -96,14 +97,6 @@ export function Sidebar() {
               </div>
               <span className="text-[10px] text-slate-500 font-mono">LIVE</span>
             </div>
-            {systemStatus?.llm_model && (
-              <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-800/60 font-mono">
-                <span className="text-slate-500">Model:</span>
-                <span className="text-slate-300 truncate max-w-[130px]" title={systemStatus.llm_model}>
-                  {systemStatus.llm_model}
-                </span>
-              </div>
-            )}
           </div>
         ) : (
           <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center gap-2 text-rose-400">

@@ -198,7 +198,7 @@ export default function CaseList() {
       );
       const res = await apiClient.post('/cases/', payload);
       const newCase = res.data.data;
-      navigate(`/cases/${newCase.id}`);
+      navigate(`/cases/${newCase.id}`, { state: { initialTab: 'intake' } });
     } catch (err: any) {
       setToast({
         type: 'error',
