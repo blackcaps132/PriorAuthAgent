@@ -15,7 +15,7 @@ DIRECTORY_PATH = os.path.join(
     "patient_directory.json"
 )
 
-DEFAULT_FALLBACK_EMAIL = "ashish.kumar@maqsoftware.com"
+DEFAULT_FALLBACK_EMAIL = "ayushjai@maqsoftware.com"
 email_service = EmailService()
 
 

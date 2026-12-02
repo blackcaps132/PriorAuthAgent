@@ -15,7 +15,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 email_service = EmailService()
 
-INBOUND_MAILBOX = "app-inbound@priorauth-poc.test"
+INBOUND_MAILBOX = "ayushhjaiswal132@gmail.com"
 
 def _log_audit(db: Session, case_id: str, action: str, actor: str, details: str = None):
     log = AuditLog(case_id=case_id, action=action, actor=actor, details=details)

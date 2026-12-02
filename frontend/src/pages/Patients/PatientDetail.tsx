@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import apiClient from '../../api/client';
-import { getPatientProfile, getDocumentContent, type PatientProfile, type PatientDocumentRecord } from '../../utils/patientRegistry';
+import { getPatientProfile, getDocumentContent, DEFAULT_PATIENT_EMAIL, type PatientProfile, type PatientDocumentRecord } from '../../utils/patientRegistry';
 import { formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../../utils/clinicalLabels';
 import { StatusBadge } from '../../components/StatusBadge';
 import { CopyButton } from '../../components/CopyButton';
@@ -24,7 +24,8 @@ import {
   X,
   Upload,
   FileUp,
-  Loader2
+  Loader2,
+  Mail
 } from 'lucide-react';
 
 export default function PatientDetail() {
@@ -33,6 +34,7 @@ export default function PatientDetail() {
 
   const [activeTab, setActiveTab] = useState<'CASES' | 'TIMELINE' | 'DOCUMENTS'>('CASES');
   const [cases, setCases] = useState<any[]>([]);
+  const [patientEmail, setPatientEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedDoc, setSelectedDoc] = useState<PatientDocumentRecord | null>(null);
 
@@ -140,20 +142,24 @@ Logged Timestamp: ${new Date().toISOString()}`
     return patient.timelineEvents.filter((evt: any) => evt.type !== 'PRIOR_AUTH');
   }, [patient]);
 
-  // Fetch cases for this patient
+  // Fetch cases and directory email for this patient
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    apiClient.get('/cases')
-      .then(res => {
-        const raw = res.data.data || [];
-        const matching = raw.filter((c: any) => {
-          const pid = c.patient_id || c.patient?.patient_id;
-          return pid === id;
-        });
-        setCases(matching);
+    Promise.allSettled([apiClient.get('/cases'), apiClient.get(`/patients/${id}`)])
+      .then(([casesRes, patientRes]) => {
+        if (casesRes.status === 'fulfilled') {
+          const raw = casesRes.value.data.data || [];
+          const matching = raw.filter((c: any) => {
+            const pid = c.patient_id || c.patient?.patient_id;
+            return pid === id;
+          });
+          setCases(matching);
+        }
+        if (patientRes.status === 'fulfilled' && patientRes.value.data.data?.email) {
+          setPatientEmail(patientRes.value.data.data.email);
+        }
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -223,6 +229,12 @@ Logged Timestamp: ${new Date().toISOString()}`
                     <span className="text-slate-500">MRN:</span>
                     <strong className="text-slate-800">{patient.mrn}</strong>
                     <CopyButton text={patient.mrn} label="MRN" />
+                  </div>
+                  <span>•</span>
+                  <div className="flex items-center gap-1.5 font-mono">
+                    <Mail size={13} className="text-slate-400" />
+                    <strong className="text-slate-800">{patientEmail || patient.email || DEFAULT_PATIENT_EMAIL}</strong>
+                    <CopyButton text={patientEmail || patient.email || DEFAULT_PATIENT_EMAIL} label="Email" />
                   </div>
                 </div>
 

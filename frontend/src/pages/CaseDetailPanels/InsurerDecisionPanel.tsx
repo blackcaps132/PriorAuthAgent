@@ -71,7 +71,7 @@ export function InsurerDecisionPanel({
           }
         })
         .catch(() => {});
-    }, 2500);
+    }, 3600000);
 
     return () => clearInterval(interval);
   }, [caseId, data?.status, data?.authorization_number, currentStage, caseSummary?.insurer?.is_reconsideration_pending, caseSummary?.insurer?.decision, onUpdate]);
@@ -81,7 +81,7 @@ export function InsurerDecisionPanel({
     try {
       const res = await apiClient.post(`/cases/${caseId}/insurer/check-inbox`);
       const resData = res.data.data;
-      if (resData?.decision?.status) {
+      if ((resData?.processed_count || 0) > 0 && resData?.decision?.status) {
         fetchDecision();
         if (onUpdate) onUpdate();
         setToast({
@@ -192,7 +192,7 @@ export function InsurerDecisionPanel({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                   </span>
-                  Auto-checking every 2.5s
+                  Auto-checking every 1 hour
                 </div>
               </div>
             </div>

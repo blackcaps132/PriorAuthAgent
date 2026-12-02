@@ -33,12 +33,12 @@ export default function CaseDetail() {
       apiClient.get(`/cases/${id}`),
       apiClient.get(`/cases/${id}/workflow`)
     ])
-    .then(([sumRes, wfRes]) => {
-      setSummary(sumRes.data.data);
-      setWorkflow(wfRes.data);
-    })
-    .catch(console.error)
-    .finally(() => setLoading(false));
+      .then(([sumRes, wfRes]) => {
+        setSummary(sumRes.data.data);
+        setWorkflow(wfRes.data);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -48,18 +48,18 @@ export default function CaseDetail() {
   // Auto-polling for real-time AI updates & insurer determinations
   useEffect(() => {
     if (!workflow) return;
-    
+
     // Check if the case is waiting for insurer email response or active in AI graph
-    const isWaitingForInsurer = 
-      workflow.current_stage === 'wait_for_insurer_gate' || 
+    const isWaitingForInsurer =
+      workflow.current_stage === 'wait_for_insurer_gate' ||
       workflow.workflow_status === 'WAITING_FOR_INSURER' ||
       workflow.workflow_status === 'SUBMITTED' ||
       Boolean(summary?.insurer?.is_reconsideration_pending) ||
       (activeTab === 'decision' && !summary?.insurer?.decision);
 
-    const isRunning = 
+    const isRunning =
       isWaitingForInsurer || (
-        workflow.workflow_status !== 'COMPLETED' && 
+        workflow.workflow_status !== 'COMPLETED' &&
         workflow.workflow_status !== 'CREATED' &&
         workflow.workflow_status !== 'INTAKE_COMPLETED' &&
         workflow.workflow_status !== 'INTAKE_CONFLICT' &&
@@ -77,7 +77,7 @@ export default function CaseDetail() {
   // Auto-navigate to tabs based on workflow stage
   useEffect(() => {
     if (!workflow) return;
-    
+
     // Initial auto-switch from overview to intake when still in intake phase
     if (['CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(workflow.workflow_status) && activeTab === 'overview' && !lastStageRef.current) {
       setActiveTab('intake');
@@ -127,8 +127,8 @@ export default function CaseDetail() {
     human_cost_review_gate: 6,
   };
 
-  const isPolicyNotFound = 
-    workflow.workflow_status === 'POLICY_NOT_FOUND' || 
+  const isPolicyNotFound =
+    workflow.workflow_status === 'POLICY_NOT_FOUND' ||
     workflow.workflow_status === 'POLICY_UNCERTAIN' ||
     (workflow.current_stage === 'policy_node' && workflow.human_action_required);
 
@@ -136,7 +136,7 @@ export default function CaseDetail() {
   const currentStageIndex = isFinished
     ? STEP_COUNT
     : (isPolicyNotFound ? 1 : STAGE_TO_STEP[workflow.current_stage] ?? 0);
-  
+
   const getStepStatus = (index: number): Step['status'] => {
     if (index === 0) return 'completed';
     if (index === 1) {
@@ -224,7 +224,7 @@ export default function CaseDetail() {
                 )}
               </div>
               <p className="text-slate-500 font-medium">Prior Authorization Request</p>
-              
+
               <div className="flex flex-wrap gap-8 text-sm mt-5">
                 <div>
                   <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Patient</span>
@@ -261,7 +261,7 @@ export default function CaseDetail() {
                 )}
               </div>
             </div>
-            
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -272,7 +272,7 @@ export default function CaseDetail() {
                 <Printer size={16} className="text-slate-500" />
                 <span>Print</span>
               </button>
-              <button 
+              <button
                 onClick={fetchState}
                 className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
               >
@@ -281,7 +281,7 @@ export default function CaseDetail() {
             </div>
           </div>
         </div>
-        
+
         {/* Workflow Visualizer */}
         <div className="bg-slate-50 border-t border-slate-200 px-8 py-2">
           <Stepper steps={steps} />
@@ -304,7 +304,7 @@ export default function CaseDetail() {
             <div className="mt-1 text-sm text-amber-800">
               The AI workflow has paused and requires human intervention at the <strong>{formatStageLabel(workflow.current_stage)}</strong> stage.
             </div>
-            <button 
+            <button
               onClick={handleResolveGate}
               className="mt-3 text-amber-900 bg-amber-200/80 hover:bg-amber-200 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors border border-amber-300 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -390,56 +390,56 @@ export default function CaseDetail() {
             <EvidencePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
           </div>
         )}
-        
+
         {activeTab === 'intake' && (
           <div>
             <IntakePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
           </div>
         )}
-        
+
         {activeTab === 'policy' && (
           <div>
             <PolicyPanel caseId={id} workflow={workflow} />
           </div>
         )}
-        
+
         {activeTab === 'evidence' && (
           <div>
             <EvidencePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
           </div>
         )}
-        
+
         {showPacket && activeTab === 'packet' && (
           <div>
             <PacketPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} />
           </div>
         )}
-        
+
         {showDecision && activeTab === 'decision' && (
           <div>
-            <InsurerDecisionPanel 
-              caseId={id} 
-              onUpdate={fetchState} 
-              currentStage={workflow.current_stage} 
-              caseSummary={summary} 
-              activeTab={activeTab} 
+            <InsurerDecisionPanel
+              caseId={id}
+              onUpdate={fetchState}
+              currentStage={workflow.current_stage}
+              caseSummary={summary}
+              activeTab={activeTab}
               onNavigateToAppeal={() => setActiveTab('appeal')}
             />
           </div>
         )}
-        
+
         {showAppeal && activeTab === 'appeal' && (
           <div>
             <AppealPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseSummary={summary} />
           </div>
         )}
-        
+
         {showCost && activeTab === 'cost' && (
           <div>
             <CostPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseData={summary} />
           </div>
         )}
-        
+
         {activeTab === 'audit' && (
           <div>
             <AuditTimeline caseId={id} />

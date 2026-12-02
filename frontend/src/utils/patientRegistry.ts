@@ -22,6 +22,8 @@ export interface PatientDocumentRecord {
   fullContent?: string;
 }
 
+export const DEFAULT_PATIENT_EMAIL = 'ayushjai@maqsoftware.com';
+
 export interface PatientProfile {
   id: string;
   mrn: string;
@@ -31,6 +33,7 @@ export interface PatientProfile {
   dob: string;
   age: number;
   gender: 'Male' | 'Female';
+  email?: string;
   memberId: string;
   primaryInsurance: string;
   insurancePayerId: string;

@@ -48,7 +48,7 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
   };
 
   const handleReview = async (action: 'APPROVE' | 'REJECT') => {
-    const targetEmail = data?.recipient_email || 'ashish.kumar@maqsoftware.com';
+    const targetEmail = data?.recipient_email || 'ayushjai@maqsoftware.com';
     setSubmitting(true);
     try {
       await apiClient.post(`/cases/${caseId}/cost/review`, {
@@ -85,7 +85,7 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
   };
 
   const resendEmail = async () => {
-    const targetEmail = data?.recipient_email || 'ashish.kumar@maqsoftware.com';
+    const targetEmail = data?.recipient_email || 'ayushjai@maqsoftware.com';
     setSubmitting(true);
     try {
       const res = await apiClient.post(`/cases/${caseId}/cost/resend-email`);
@@ -266,7 +266,7 @@ export function CostPanel({ caseId, onUpdate, currentStage: _currentStage, caseD
     );
   }
 
-  const targetEmail = data.recipient_email || 'ashish.kumar@maqsoftware.com';
+  const targetEmail = data.recipient_email || 'ayushjai@maqsoftware.com';
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden">

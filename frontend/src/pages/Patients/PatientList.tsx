@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
-import { PATIENT_PROFILES, type PatientProfile } from '../../utils/patientRegistry';
+import { PATIENT_PROFILES, DEFAULT_PATIENT_EMAIL, type PatientProfile } from '../../utils/patientRegistry';
 import { formatPayerLabel } from '../../utils/clinicalLabels';
 import { CopyButton } from '../../components/CopyButton';
 import { TableSkeleton } from '../../components/Skeleton';
@@ -11,22 +11,34 @@ import {
   ChevronRight,
   ShieldCheck,
   Activity,
-  Plus
+  Plus,
+  Mail
 } from 'lucide-react';
 
 export default function PatientList() {
   const navigate = useNavigate();
   const [cases, setCases] = useState<any[]>([]);
+  const [patientEmails, setPatientEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
   useEffect(() => {
-    apiClient.get('/cases')
-      .then(res => {
-        setCases(res.data.data || []);
+    Promise.allSettled([apiClient.get('/cases'), apiClient.get('/patients')])
+      .then(([casesRes, patientsRes]) => {
+        if (casesRes.status === 'fulfilled') {
+          setCases(casesRes.value.data.data || []);
+        }
+        if (patientsRes.status === 'fulfilled') {
+          const map: Record<string, string> = {};
+          (patientsRes.value.data.data || []).forEach((p: any) => {
+            if (p.id && p.email) {
+              map[p.id] = p.email;
+            }
+          });
+          setPatientEmails(map);
+        }
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -77,17 +89,19 @@ export default function PatientList() {
       }
 
       if (!q) return true;
+      const resolvedEmail = (patientEmails[p.id] || p.email || DEFAULT_PATIENT_EMAIL).toLowerCase();
       return (
         p.name.toLowerCase().includes(q) ||
         p.id.toLowerCase().includes(q) ||
         p.mrn.toLowerCase().includes(q) ||
+        resolvedEmail.includes(q) ||
         p.condition.toLowerCase().includes(q) ||
         p.memberId.toLowerCase().includes(q) ||
         p.cptCode.includes(q) ||
         p.primaryInsurance.toLowerCase().includes(q)
       );
     });
-  }, [patientsList, search, selectedCategory]);
+  }, [patientsList, patientEmails, search, selectedCategory]);
 
   // Aggregate high-level stats
   const totalPatientsCount = patientsList.length;
@@ -160,7 +174,7 @@ export default function PatientList() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input
             type="text"
-            placeholder="Search by patient name, MRN ID, condition, CPT code, or payer..."
+            placeholder="Search by patient name, email, MRN ID, condition, CPT code, or payer..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
@@ -214,6 +228,7 @@ export default function PatientList() {
                 <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-3">Patient Name</th>
                   <th className="py-3 px-3">Age / Sex</th>
+                  <th className="py-3 px-3">Email</th>
                   <th className="py-3 px-3">MRN</th>
                   <th className="py-3 px-3">Payer Member ID</th>
                   <th className="py-3 px-3">Policy</th>
@@ -226,6 +241,7 @@ export default function PatientList() {
                 {filteredPatients.map(patient => {
                   const stats = patientCaseStats[patient.id] || { total: 0, approved: 0, pendingReview: 0 };
                   const initials = `${patient.firstName[0] || ''}${patient.lastName[0] || ''}`;
+                  const email = patientEmails[patient.id] || patient.email || DEFAULT_PATIENT_EMAIL;
 
                   return (
                     <tr
@@ -257,6 +273,17 @@ export default function PatientList() {
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {patient.gender}
+                        </div>
+                      </td>
+
+                      {/* Email (non-editable) */}
+                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          <Mail size={13} className="text-slate-400 shrink-0" />
+                          <span className="font-mono text-xs text-slate-700 select-all">
+                            {email}
+                          </span>
+                          <CopyButton text={email} title="Copy Email" />
                         </div>
                       </td>
 

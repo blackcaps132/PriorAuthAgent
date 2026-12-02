@@ -38,6 +38,7 @@ def test_create_patient():
     assert data["success"] is True
     assert data["data"]["first_name"] == "Test"
     assert "id" in data["data"]
+    assert data["data"]["email"]
 
 def test_get_patients():
     response = client.get("/api/v1/patients/")
@@ -45,6 +46,8 @@ def test_get_patients():
     data = response.json()
     assert data["success"] is True
     assert isinstance(data["data"], list)
+    assert len(data["data"]) >= 1
+    assert data["data"][0]["email"]
 
 def test_get_patient_not_found():
     response = client.get("/api/v1/patients/INVALID_ID")
