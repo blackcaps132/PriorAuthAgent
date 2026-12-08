@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { PATIENT_PROFILES, DEFAULT_PATIENT_EMAIL, type PatientProfile } from '../../utils/patientRegistry';
 import { formatPayerLabel } from '../../utils/clinicalLabels';
+import { mapCaseSummary, isCompletedCase } from '../../utils/caseHelpers';
 import { CopyButton } from '../../components/CopyButton';
 import { TableSkeleton } from '../../components/Skeleton';
+import { StickyPageHeader } from '../../components/StickyPageHeader';
 import {
   Users,
   Search,
@@ -105,35 +107,34 @@ export default function PatientList() {
 
   // Aggregate high-level stats
   const totalPatientsCount = patientsList.length;
-  const activeCasesCount = cases.filter(c => c.status !== 'COMPLETED').length;
+  const activeCasesCount = cases.filter(c => {
+    const mapped = mapCaseSummary(c);
+    return !isCompletedCase(mapped) && c.status !== 'POLICY_NOT_FOUND';
+  }).length;
   const approvedCasesCount = cases.filter(c => c.insurer?.decision === 'APPROVED' || c.status === 'COMPLETED').length;
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200">
-              <Users size={18} />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Patient 360 Directory</h1>
+    <div>
+      <StickyPageHeader
+        title="Patients"
+        subtitle="Patient records, timelines, prior auth history, and clinical documents."
+        icon={
+          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200">
+            <Users size={16} />
           </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Access longitudinal clinical records, step-therapy timelines, prior auth histories, and documents.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+        }
+        actions={
           <button
-            onClick={() => navigate('/cases')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
+            onClick={() => navigate('/cases?new=1')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Plus size={14} />
-            <span>Create Prior Auth</span>
+            <span>New Case</span>
           </button>
-        </div>
-      </div>
+        }
+      />
+
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 py-6 space-y-6">
 
       {/* KPI Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -226,15 +227,13 @@ export default function PatientList() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-3">Patient Name</th>
+                  <th className="py-3 px-4">Patient</th>
                   <th className="py-3 px-3">Age / Sex</th>
+                  <th className="py-3 px-3">MRN &amp; Member ID</th>
                   <th className="py-3 px-3">Email</th>
-                  <th className="py-3 px-3">MRN</th>
-                  <th className="py-3 px-3">Payer Member ID</th>
-                  <th className="py-3 px-3">Policy</th>
                   <th className="py-3 px-3">Primary Payer</th>
-                  <th className="py-3 px-3">Prior Auth Status</th>
-                  <th className="py-3 px-3 text-right">Action</th>
+                  <th className="py-3 px-3">Cases</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -249,117 +248,74 @@ export default function PatientList() {
                       onClick={() => navigate(`/patients/${patient.id}`)}
                       className="hover:bg-blue-50/40 cursor-pointer transition-colors group"
                     >
-                      {/* Patient Name & DOB */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-xs text-slate-700 shrink-0 group-hover:border-blue-300 group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
+                          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-xs text-slate-700 shrink-0 group-hover:border-blue-300 group-hover:bg-blue-50 group-hover:text-blue-700">
                             {initials}
                           </div>
                           <div>
-                            <div className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
+                            <div className="font-semibold text-slate-900 group-hover:text-blue-600 text-xs">
                               {patient.name}
                             </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              DOB: {patient.dob}
-                            </div>
+                            <div className="text-[11px] text-slate-500">DOB: {patient.dob}</div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Age & Sex */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="text-xs font-semibold text-slate-800">
-                          {patient.age} yrs
+                      <td className="py-3 px-3 whitespace-nowrap text-xs">
+                        <div className="font-semibold text-slate-800">{patient.age} yrs</div>
+                        <div className="text-[11px] text-slate-500">{patient.gender}</div>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1 font-mono text-slate-700">
+                          <span>MRN: {patient.mrn}</span>
+                          <CopyButton text={patient.mrn} size="xs" title="Copy MRN" />
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {patient.gender}
+                        <div className="flex items-center gap-1 font-mono text-[11px] text-slate-500 mt-0.5">
+                          <span>ID: {patient.memberId}</span>
+                          <CopyButton text={patient.memberId} size="xs" title="Copy Member ID" />
                         </div>
                       </td>
 
-                      {/* Email (non-editable) */}
-                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center gap-1.5">
-                          <Mail size={13} className="text-slate-400 shrink-0" />
-                          <span className="font-mono text-xs text-slate-700 select-all">
-                            {email}
-                          </span>
-                          <CopyButton text={email} title="Copy Email" />
+                          <Mail size={12} className="text-slate-400 shrink-0" />
+                          <span className="font-mono text-xs text-slate-700 select-all">{email}</span>
+                          <CopyButton text={email} size="xs" title="Copy Email" />
                         </div>
                       </td>
 
-                      {/* MRN */}
-                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1">
-                          <span className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                            {patient.mrn}
-                          </span>
-                          <CopyButton text={patient.mrn} title="Copy MRN" />
-                        </div>
+                      <td className="py-3 px-3 text-xs font-medium text-slate-800 whitespace-nowrap">
+                        {formatPayerLabel(patient.insurancePayerId)}
                       </td>
 
-                      {/* Payer Member ID */}
-                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1">
-                          <span className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                            {patient.memberId}
-                          </span>
-                          <CopyButton text={patient.memberId} title="Copy Member ID" />
-                        </div>
-                      </td>
-
-                      {/* Policy */}
-                      <td className="py-3.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1">
-                          <span className="font-mono text-xs text-slate-700">
-                            {patient.policyNumber}
-                          </span>
-                          <CopyButton text={patient.policyNumber} title="Copy Policy Number" />
-                        </div>
-                      </td>
-
-                      {/* Primary Payer */}
-                      <td className="py-3.5 px-3 text-xs font-medium text-slate-800 whitespace-nowrap">
-                        {formatPayerLabel(patient.insurancePayerId).replace(/\s*\([^)]*\)$/, '')}
-                      </td>
-
-                      {/* Prior Auth Status */}
-                      <td className="py-3.5 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         {stats.total === 0 ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
-                            <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-                            No Active Cases
-                          </span>
+                          <span className="text-xs text-slate-400">No cases</span>
                         ) : (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-800">
-                                {stats.total} {stats.total === 1 ? 'Case' : 'Cases'}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-slate-800">
+                              {stats.total} {stats.total === 1 ? 'Case' : 'Cases'}
+                            </span>
+                            {stats.approved > 0 && (
+                              <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-semibold rounded border border-emerald-200">
+                                {stats.approved} Approved
                               </span>
-                              {stats.approved > 0 && (
-                                <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 text-[10px] font-semibold rounded border border-emerald-200">
-                                  {stats.approved} Approved
-                                </span>
-                              )}
-                              {stats.pendingReview > 0 && (
-                                <span className="px-1.5 py-0.2 bg-amber-50 text-amber-700 text-[10px] font-semibold rounded border border-amber-200">
-                                  {stats.pendingReview} In Review
-                                </span>
-                              )}
-                            </div>
-                            {stats.latestCaseId && (
-                              <div className="text-[11px] text-slate-500 font-mono">
-                                Latest: {stats.latestCaseId}
-                              </div>
+                            )}
+                            {stats.pendingReview > 0 && (
+                              <span className="px-1.5 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-semibold rounded border border-amber-200">
+                                {stats.pendingReview} Review
+                              </span>
                             )}
                           </div>
                         )}
                       </td>
 
-                      {/* Action */}
-                      <td className="py-3.5 px-3 text-right">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:text-blue-700 transition-colors">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:text-blue-700">
                           <span>View Chart</span>
-                          <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+                          <ChevronRight size={14} />
                         </span>
                       </td>
                     </tr>
@@ -369,6 +325,7 @@ export default function PatientList() {
             </table>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

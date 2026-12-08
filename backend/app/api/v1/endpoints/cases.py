@@ -1,9 +1,11 @@
+import hashlib
 import os
 import glob
 import json
 from fastapi import APIRouter, Depends, Request, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from app.api import deps
 from app.crud import case, patient, payer, procedure
 from app.models.domain import AuditLog
@@ -130,7 +132,7 @@ def get_cases(
                 
             if state.next:
                 current_stage = state.next[0]
-            elif workflow_status in ("CREATED", "INTAKE_COMPLETED", "INTAKE_CONFLICT"):
+            elif not vals or workflow_status in ("DRAFT", "CREATED", "INTAKE_COMPLETED", "INTAKE_CONFLICT"):
                 current_stage = "NOT_STARTED"
             else:
                 current_stage = "COMPLETED"
@@ -145,10 +147,19 @@ def get_cases(
             print(f"ERROR GETTING STATE FOR {c.id}: {e}")
             pass
             
-        # Check persisted records for insurer decision, appeal, and cost
+        # Check persisted records for insurer decision, prior denial (if appealed & overturned), appeal, and cost
         decision = (
             db.query(InsurerDecision)
             .filter(InsurerDecision.case_id == c.id)
+            .order_by(InsurerDecision.processed_at.desc())
+            .first()
+        )
+        prior_denial = (
+            db.query(InsurerDecision)
+            .filter(
+                InsurerDecision.case_id == c.id,
+                InsurerDecision.decision_status.in_(["DENIED", "MORE_INFORMATION_REQUIRED"])
+            )
             .order_by(InsurerDecision.processed_at.desc())
             .first()
         )
@@ -179,16 +190,20 @@ def get_cases(
         )
 
         effective_decision = subsequent_decision or decision
+        prior_ref = prior_denial if (prior_denial and prior_denial != effective_decision) else None
 
         if appeal_active:
+            waiting_denial = prior_denial or decision
             base_case["insurer"] = {
                 "decision": None,
                 "is_reconsideration_pending": True,
                 "authorization_number": None,
-                "decision_date": decision.decision_date if decision else None,
-                "denial_code": decision.denial_code if decision else None,
-                "denial_reason": decision.denial_reason if decision else None,
-                "previous_decision": decision.decision_status if decision else None,
+                "decision_date": waiting_denial.decision_date if waiting_denial else None,
+                "denial_code": waiting_denial.denial_code if waiting_denial else None,
+                "denial_reason": waiting_denial.denial_reason if waiting_denial else None,
+                "previous_decision": waiting_denial.decision_status if waiting_denial else None,
+                "previous_denial_code": waiting_denial.denial_code if waiting_denial else None,
+                "previous_denial_reason": waiting_denial.denial_reason if waiting_denial else None,
             }
             base_case["status"] = "APPEAL_SUBMITTED"
         elif effective_decision:
@@ -199,7 +214,9 @@ def get_cases(
                 "decision_date": effective_decision.decision_date,
                 "denial_code": effective_decision.denial_code,
                 "denial_reason": effective_decision.denial_reason,
-                "previous_decision": decision.decision_status if (decision and decision != effective_decision) else None,
+                "previous_decision": prior_ref.decision_status if prior_ref else None,
+                "previous_denial_code": prior_ref.denial_code if prior_ref else None,
+                "previous_denial_reason": prior_ref.denial_reason if prior_ref else None,
             }
             if effective_decision.decision_status in ["APPROVED", "DENIED"]:
                 base_case["status"] = effective_decision.decision_status
@@ -212,6 +229,8 @@ def get_cases(
                 "denial_code": None,
                 "denial_reason": None,
                 "previous_decision": None,
+                "previous_denial_code": None,
+                "previous_denial_reason": None,
             }
 
         base_case["appeal"] = {
@@ -331,6 +350,111 @@ def get_case_form_options(
         }
     )
 
+class DenialSummaryRequest(BaseModel):
+    case_ids: Optional[List[str]] = None
+
+
+class DenialSummaryOutput(BaseModel):
+    summary: str = Field(description="1-2 concise sentences summarizing what payers denied and why.")
+    key_themes: List[str] = Field(description="2-3 brief bullet takeaways (max 12 words each).")
+    recommended_action: str = Field(description="1 concise actionable next step for clinical/auth staff.")
+
+
+_DENIAL_SUMMARY_CACHE: dict[str, dict] = {}
+
+
+@router.post("/analytics/denial-summary")
+def summarize_denials(
+    payload: Optional[DenialSummaryRequest] = None,
+    db: Session = Depends(deps.get_db),
+):
+    """Synthesize a compact LLM summary of actual insurer denials only when denials exist."""
+    from app.models.domain import Case, InsurerDecision, Payer, Procedure, Appeal
+
+    q = db.query(InsurerDecision).filter(
+        InsurerDecision.decision_status.in_(["DENIED", "MORE_INFORMATION_REQUIRED"])
+    )
+    if payload and payload.case_ids is not None:
+        if not payload.case_ids:
+            return {"has_denials": False, "count": 0, "summary": None, "key_themes": [], "recommended_action": None}
+        q = q.filter(InsurerDecision.case_id.in_(payload.case_ids))
+
+    denials = q.order_by(InsurerDecision.processed_at.desc()).all()
+    if not denials:
+        return {"has_denials": False, "count": 0, "summary": None, "key_themes": [], "recommended_action": None}
+
+    case_ids = list({d.case_id for d in denials})
+    cases_map = {c.id: c for c in db.query(Case).filter(Case.id.in_(case_ids)).all()}
+    payers_map = {p.id: p.name for p in db.query(Payer).all()}
+    procs_map = {pr.id: f"{pr.name} (CPT {pr.code})" for pr in db.query(Procedure).all()}
+    appeals_map = {a.case_id: a for a in db.query(Appeal).filter(Appeal.case_id.in_(case_ids)).all()}
+
+    records = []
+    for d in denials[:25]:
+        c_obj = cases_map.get(d.case_id)
+        payer_name = payers_map.get(d.payer_id or (c_obj.payer_id if c_obj else ""), d.payer_id or "Unknown Payer")
+        proc_name = procs_map.get(d.procedure_id or (c_obj.procedure_id if c_obj else ""), d.procedure_id or "Procedure")
+        raw_reason = (d.denial_reason or "").strip()
+        # Trim legacy quoted dumps if overly long
+        if len(raw_reason) > 260:
+            raw_reason = raw_reason[:260].rsplit(" ", 1)[0] + "..."
+        appeal_obj = appeals_map.get(d.case_id)
+        records.append({
+            "case_id": d.case_id,
+            "payer": payer_name,
+            "procedure": proc_name,
+            "code": d.denial_code or "DENIED",
+            "reason": raw_reason or "No detailed reason recorded.",
+            "appeal_status": appeal_obj.appeal_status if appeal_obj else None,
+        })
+
+    cache_key = hashlib.sha256(json.dumps(records, sort_keys=True).encode("utf-8")).hexdigest()
+    if cache_key in _DENIAL_SUMMARY_CACHE:
+        return _DENIAL_SUMMARY_CACHE[cache_key]
+
+    prompt = (
+        "You are a healthcare prior-authorization operations analyst. "
+        "Summarize the payer denial records below into a ultra-compact executive readout.\n"
+        "Be strictly factual based ONLY on these records. Keep it brief and actionable.\n\n"
+        f"Denial Records ({len(records)}):\n{json.dumps(records, indent=2)}\n"
+    )
+
+    result_payload = None
+    try:
+        from app.services.llm_service import LLMService
+        llm = LLMService()
+        parsed: DenialSummaryOutput = llm.generate_structured(prompt=prompt, schema=DenialSummaryOutput)
+        if parsed and parsed.summary and parsed.summary != "MOCK":
+            result_payload = {
+                "has_denials": True,
+                "count": len(denials),
+                "summary": parsed.summary.strip(),
+                "key_themes": [t.strip() for t in (parsed.key_themes or []) if t and t.strip()][:3],
+                "recommended_action": (parsed.recommended_action or "").strip(),
+                "source": "LLM",
+            }
+    except Exception as exc:
+        logger.warning(f"Denial summary LLM call failed, using deterministic fallback: {exc}")
+
+    if result_payload is None:
+        codes = ", ".join(sorted({r["code"] for r in records}))
+        payers = ", ".join(sorted({r["payer"] for r in records}))
+        sample = records[0]["reason"]
+        result_payload = {
+            "has_denials": True,
+            "count": len(denials),
+            "summary": f"{len(denials)} denial(s) recorded across {payers} (codes: {codes}). Primary cited note: \"{sample}\"",
+            "key_themes": [f"{r['case_id']} ({r['payer']} • {r['code']}): {r['reason'][:90]}" for r in records[:3]],
+            "recommended_action": "Verify attached clinical documentation and submit reconsideration with requested records.",
+            "source": "FALLBACK",
+        }
+
+    if len(_DENIAL_SUMMARY_CACHE) > 32:
+        _DENIAL_SUMMARY_CACHE.clear()
+    _DENIAL_SUMMARY_CACHE[cache_key] = result_payload
+    return result_payload
+
+
 @router.get("/{case_id}")
 def get_case(
     case_id: str,
@@ -340,7 +464,7 @@ def get_case(
     if not db_case:
         raise HTTPException(status_code=404, detail={"error": {"code": "CASE_NOT_FOUND"}})
 
-    from app.models.domain import InsurerDecision, Appeal, CostEstimate, Patient, Procedure, Payer, Submission
+    from app.models.domain import InsurerDecision, Appeal, CostEstimate, Patient, Procedure, Payer, Submission, IntakeResult
     from app.workflows.graph import app_graph
 
     config = {"configurable": {"thread_id": case_id}}
@@ -351,6 +475,15 @@ def get_case(
     decision = (
         db.query(InsurerDecision)
         .filter(InsurerDecision.case_id == case_id)
+        .order_by(InsurerDecision.processed_at.desc())
+        .first()
+    )
+    prior_denial = (
+        db.query(InsurerDecision)
+        .filter(
+            InsurerDecision.case_id == case_id,
+            InsurerDecision.decision_status.in_(["DENIED", "MORE_INFORMATION_REQUIRED"])
+        )
         .order_by(InsurerDecision.processed_at.desc())
         .first()
     )
@@ -398,14 +531,25 @@ def get_case(
         current_decision = vals.get("insurer_decision_status") or (decision.decision_status if decision else None)
 
     active_workflow_status = (
-        "WAITING_FOR_INSURER" if appeal_active 
-        else vals.get("workflow_status", db_case.status.value if db_case.status else "CREATED")
+        "WAITING_FOR_INSURER" if appeal_active
+        else vals.get("workflow_status", "CREATED")
     )
     if appeal_active:
         active_current_stage = "wait_for_insurer_gate"
     elif state.next:
         active_current_stage = state.next[0]
-    elif active_workflow_status in ("CREATED", "INTAKE_COMPLETED", "INTAKE_CONFLICT"):
+    elif active_workflow_status in ("DRAFT", "CREATED"):
+        intake_res = db.query(IntakeResult).filter(IntakeResult.case_id == case_id).first()
+        if intake_res and (intake_res.is_patient_mismatch or intake_res.is_procedure_mismatch):
+            active_workflow_status = "INTAKE_CONFLICT"
+            active_current_stage = "intake_node"
+        elif intake_res:
+            active_workflow_status = "INTAKE_COMPLETED"
+            active_current_stage = "intake_node"
+        else:
+            active_workflow_status = "CREATED"
+            active_current_stage = "NOT_STARTED"
+    elif active_workflow_status in ("INTAKE_COMPLETED", "INTAKE_CONFLICT") or not vals:
         active_current_stage = "NOT_STARTED"
     else:
         active_current_stage = "COMPLETED"
@@ -439,11 +583,11 @@ def get_case(
                     "is_reconsideration_pending": appeal_active,
                     "authorization_number": (subsequent_decision.authorization_number if subsequent_decision else (vals.get("insurer_authorization_number") or (decision.authorization_number if decision else None))),
                     "decision_date": (subsequent_decision.decision_date if subsequent_decision else (decision.decision_date if decision else None)),
-                    "denial_code": decision.denial_code if decision else None,
-                    "denial_reason": decision.denial_reason if decision else None,
-                    "previous_decision": decision.decision_status if decision else None,
-                    "previous_denial_code": decision.denial_code if decision else None,
-                    "previous_denial_reason": decision.denial_reason if decision else None,
+                    "denial_code": (subsequent_decision.denial_code if subsequent_decision else (decision.denial_code if decision else None)),
+                    "denial_reason": (subsequent_decision.denial_reason if subsequent_decision else (decision.denial_reason if decision else None)),
+                    "previous_decision": (prior_denial.decision_status if prior_denial else (decision.decision_status if decision else None)),
+                    "previous_denial_code": (prior_denial.denial_code if prior_denial else (decision.denial_code if decision else None)),
+                    "previous_denial_reason": (prior_denial.denial_reason if prior_denial else (decision.denial_reason if decision else None)),
                 },
                 "appeal": {
                     "status": (appeal.appeal_status if appeal and appeal.appeal_status else vals.get("appeal_status")),

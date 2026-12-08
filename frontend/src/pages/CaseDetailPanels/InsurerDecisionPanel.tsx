@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'react';
 import apiClient from '../../api/client';
 import type { InsurerDecisionResponse } from '../../types/domain';
-import { Building2, ShieldCheck, ShieldX, Mail, CheckCircle, ShieldAlert, RefreshCw } from 'lucide-react';
-import { cn } from '../../components/Layout';
+import { Building2, Mail, ShieldAlert, RefreshCw } from 'lucide-react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ToastNotification, type ToastMessage } from '../../components/ConfirmDialog';
-import { CopyButton } from '../../components/CopyButton';
 
-export function InsurerDecisionPanel({ 
-  caseId, 
-  onUpdate, 
-  currentStage, 
+export function InsurerDecisionPanel({
+  caseId,
+  onUpdate,
+  currentStage,
   caseSummary,
   activeTab,
   onNavigateToAppeal
-}: { 
-  caseId: string, 
-  onUpdate?: () => void, 
-  currentStage?: string, 
+}: {
+  caseId: string,
+  onUpdate?: () => void,
+  currentStage?: string,
   caseSummary?: any,
   activeTab?: string,
   onNavigateToAppeal?: () => void
@@ -30,9 +28,7 @@ export function InsurerDecisionPanel({
   const fetchDecision = (silent = false) => {
     if (!silent) setLoading(true);
     apiClient.get(`/cases/${caseId}/insurer-decision`)
-      .then(res => {
-        setData(res.data.data);
-      })
+      .then(res => setData(res.data.data))
       .catch(() => setData(null))
       .finally(() => {
         if (!silent) setLoading(false);
@@ -51,48 +47,51 @@ export function InsurerDecisionPanel({
     activeTab
   ]);
 
-  // Real-time automatic polling: silently fetch decision while awaiting payer reply
   useEffect(() => {
-    const isWaiting = 
-      !data?.status || 
-      currentStage === "wait_for_insurer_gate" || 
+    const isWaiting =
+      !data?.status ||
+      currentStage === 'wait_for_insurer_gate' ||
       Boolean(caseSummary?.insurer?.is_reconsideration_pending) ||
       !caseSummary?.insurer?.decision;
 
     if (!isWaiting) return;
 
     const interval = setInterval(() => {
+      if (document.hidden) return;
       apiClient.get(`/cases/${caseId}/insurer-decision`)
         .then(res => {
           const freshData = res.data.data;
-          if (freshData && freshData.status && (freshData.status !== data?.status || freshData.authorization_number !== data?.authorization_number)) {
+          if (freshData && freshData.status && freshData.status !== data?.status) {
             setData(freshData);
             if (onUpdate) onUpdate();
           }
         })
         .catch(() => {});
-    }, 3600000);
+    }, 10000);
 
     return () => clearInterval(interval);
-  }, [caseId, data?.status, data?.authorization_number, currentStage, caseSummary?.insurer?.is_reconsideration_pending, caseSummary?.insurer?.decision, onUpdate]);
+  }, [caseId, data?.status, currentStage, caseSummary?.insurer?.is_reconsideration_pending, caseSummary?.insurer?.decision, onUpdate]);
 
   const handleCheckMailbox = async () => {
     setCheckingMailbox(true);
     try {
       const res = await apiClient.post(`/cases/${caseId}/insurer/check-inbox`);
       const resData = res.data.data;
-      if ((resData?.processed_count || 0) > 0 && resData?.decision?.status) {
+      const decisionStatus = resData?.decision?.status;
+      const hasValidDecision = Boolean(decisionStatus && decisionStatus !== 'UNRECOGNIZED');
+      if ((resData?.processed_count || 0) > 0 || hasValidDecision) {
         fetchDecision();
         if (onUpdate) onUpdate();
         setToast({
-          type: 'success',
-          title: `Insurer Response Caught: ${resData.decision.status}`,
-          description: 'The payer email was parsed and workflow updated automatically.'
+          type: hasValidDecision ? 'success' : 'info',
+          title: hasValidDecision ? `Payer Response: ${decisionStatus}` : 'Mailbox Checked',
+          description: res.data.message || 'Decision captured and case updated.'
         });
       } else {
+        fetchDecision();
         setToast({
           type: 'info',
-          title: 'Mailbox Inspected',
+          title: 'No New Replies',
           description: res.data.message || 'No new unread payer replies found yet.'
         });
       }
@@ -106,211 +105,148 @@ export function InsurerDecisionPanel({
   if (loading && !data && !caseSummary?.insurer?.decision) return null;
 
   const isReconsiderationWaiting = Boolean(
-    (currentStage === "wait_for_insurer_gate" && (caseSummary?.appeal?.status === "SUBMITTED" || (caseSummary?.appeal?.cycle_count || 0) > 0)) ||
+    (currentStage === 'wait_for_insurer_gate' && (caseSummary?.appeal?.status === 'SUBMITTED' || (caseSummary?.appeal?.cycle_count || 0) > 0)) ||
     caseSummary?.insurer?.is_reconsideration_pending
   );
 
-  // If waiting for decision (either initial packet or appeal reconsideration)
   const hasDecision = Boolean(data?.status || caseSummary?.insurer?.decision);
-  if (!hasDecision || currentStage === "wait_for_insurer_gate" || isReconsiderationWaiting) {
+  if (!hasDecision || currentStage === 'wait_for_insurer_gate' || isReconsiderationWaiting) {
     const prevDenialReason = caseSummary?.insurer?.previous_denial_reason || data?.denial_reason;
     const prevDenialCode = caseSummary?.insurer?.previous_denial_code || data?.denial_code;
     const submissionRef = caseSummary?.appeal?.submission_id;
 
     return (
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <ToastNotification toast={toast} onClose={() => setToast(null)} />
-        <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-slate-800 font-bold tracking-tight">
-            <Building2 size={20} className={isReconsiderationWaiting ? "text-amber-600" : "text-slate-600"} />
-            INSURER DECISION
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+          <div className="flex items-center gap-2.5 text-slate-800 font-bold text-sm">
+            <Building2 size={18} className={isReconsiderationWaiting ? 'text-amber-600' : 'text-slate-600'} />
+            Payer Decision
           </div>
-          <StatusBadge status={isReconsiderationWaiting ? "APPEAL_SUBMITTED" : "PENDING"} size="sm" />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCheckMailbox}
+              disabled={checkingMailbox}
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-lg border border-slate-200 text-xs cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={12} className={checkingMailbox ? 'animate-spin text-blue-600' : ''} />
+              {checkingMailbox ? 'Checking...' : 'Check Inbox Now'}
+            </button>
+            <StatusBadge status={isReconsiderationWaiting ? 'APPEAL_SUBMITTED' : 'WAITING_FOR_INSURER'} size="sm" />
+          </div>
         </div>
-        <div className="p-12 text-center flex flex-col items-center">
-          <div className={cn(
-            "w-16 h-16 border rounded-full flex items-center justify-center mb-4 shadow-sm",
-            isReconsiderationWaiting ? "bg-amber-50 border-amber-200 text-amber-600" : "bg-blue-50 border-blue-100 text-blue-600"
-          )}>
-            <Mail size={32} />
-          </div>
 
-          <h3 className="text-lg font-bold text-slate-800 mb-2">
-            {isReconsiderationWaiting ? "Awaiting Insurer Reconsideration on Appeal" : "Waiting for Insurer Response"}
-          </h3>
-          <p className="text-slate-500 max-w-md mb-6 leading-relaxed text-sm">
-            {isReconsiderationWaiting 
-              ? "Your formal appeal letter and supplemental clinical documents have been transmitted to the payer for reconsideration. The workflow is paused while monitoring for the insurer's updated decision."
-              : "The medical necessity packet has been sent via email with raw physical PDF reports attached. The workflow is paused until an email reply is received from the payer."}
-          </p>
+        <div className="p-6 space-y-4">
+          <div className="flex items-start gap-3 text-xs text-slate-600">
+            <Mail size={18} className="text-blue-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold text-slate-800 text-sm">
+                {isReconsiderationWaiting ? 'Awaiting Payer Reconsideration on Appeal' : 'Awaiting Payer Response'}
+              </div>
+              <p className="mt-1 leading-relaxed">
+                {data?.status === 'UNRECOGNIZED'
+                  ? 'A reply email was received, but the decision text could not be clearly parsed (e.g., typo or missing keyword). Reply with Approved or Denied and click Check Inbox Now.'
+                  : isReconsiderationWaiting
+                    ? 'Your appeal and supplemental documents were sent to the payer. Updates appear automatically when the payer replies.'
+                    : 'The authorization request was sent by email. Updates appear automatically when the payer replies.'}
+              </p>
+            </div>
+          </div>
 
           {isReconsiderationWaiting && (prevDenialReason || prevDenialCode || submissionRef) && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6 text-left max-w-lg w-full shadow-sm">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Previous Determination (Under Reconsideration)</div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                  ORIGINAL OUTCOME: DENIED
-                </span>
-                {prevDenialCode && (
-                  <span className="font-mono text-xs text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                    {prevDenialCode}
-                  </span>
-                )}
-              </div>
-              {prevDenialReason && (
-                <p className="text-xs text-slate-700 italic bg-white p-3 rounded-lg border border-slate-200 leading-relaxed mb-3">
-                  &ldquo;{prevDenialReason}&rdquo;
-                </p>
-              )}
-              {submissionRef && (
-                <div className="text-[11px] text-emerald-700 font-semibold pt-2 border-t border-slate-200 flex items-center gap-1.5">
-                  <CheckCircle size={13} className="text-emerald-600" />
-                  Reconsideration Package Dispatched &bull; <span className="font-mono">{submissionRef}</span>
-                </div>
-              )}
-            </div>
+            <table className="w-full text-left text-xs border border-slate-200 rounded-lg overflow-hidden">
+              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 font-bold border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-2">Prior Outcome</th>
+                  <th className="px-4 py-2">Denial Code</th>
+                  <th className="px-4 py-2">Appeal Ref</th>
+                  <th className="px-4 py-2">Prior Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="px-4 py-2.5 font-bold text-rose-700">Denied</td>
+                  <td className="px-4 py-2.5 font-mono text-slate-700">{prevDenialCode || '—'}</td>
+                  <td className="px-4 py-2.5 font-mono text-emerald-700">{submissionRef || '—'}</td>
+                  <td className="px-4 py-2.5 text-slate-600">{prevDenialReason || '—'}</td>
+                </tr>
+              </tbody>
+            </table>
           )}
-
-          <div className="bg-blue-50/60 border border-blue-200 text-blue-900 rounded-xl p-4 max-w-lg text-xs leading-relaxed text-left flex items-start gap-3 shadow-xs">
-            <Mail size={18} className="text-blue-600 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <div>
-                <span className="font-bold">Live Mailbox Listener Active:</span> Reply to the email thread in your inbox with <span className="font-mono font-bold text-emerald-800">&quot;APPROVED&quot;</span> or <span className="font-mono font-bold text-rose-800">&quot;DENIED&quot;</span>. The system detects responses automatically in real time without refreshing.
-              </div>
-              <div className="mt-2.5 flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-blue-200/60">
-                <button
-                  type="button"
-                  onClick={handleCheckMailbox}
-                  disabled={checkingMailbox}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-blue-50 text-blue-700 font-semibold rounded-md border border-blue-300 text-[11px] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw size={12} className={checkingMailbox ? "animate-spin text-blue-600" : "text-blue-600"} />
-                  {checkingMailbox ? "Checking Mailbox..." : "Check Mailbox Now"}
-                </button>
-                <div className="flex items-center gap-1.5 text-[10px] text-blue-700 font-medium">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-                  </span>
-                  Auto-checking every 1 hour
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     );
   }
 
-  // Synchronize effective decision details dynamically
   const effectiveStatus = (caseSummary?.insurer?.decision && caseSummary.insurer.decision !== data?.status)
     ? caseSummary.insurer.decision
     : (data?.status || caseSummary?.insurer?.decision || 'PENDING');
 
   const isApproved = effectiveStatus === 'APPROVED';
   const isDenied = effectiveStatus === 'DENIED';
-
-  const effectiveAuthNumber = isApproved
-    ? (caseSummary?.insurer?.authorization_number || data?.authorization_number)
-    : data?.authorization_number;
-
-  const effectiveDenialCode = isApproved
-    ? null
-    : (data?.denial_code || caseSummary?.insurer?.denial_code);
-
-  const effectiveDenialReason = isApproved
-    ? null
-    : (data?.denial_reason || caseSummary?.insurer?.denial_reason);
-
+  const effectiveDenialCode = isApproved ? null : (data?.denial_code || caseSummary?.insurer?.denial_code);
+  const effectiveDenialReason = isApproved ? null : (data?.denial_reason || caseSummary?.insurer?.denial_reason);
   const decisionDate = data?.decision_date || caseSummary?.insurer?.decision_date || null;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden">
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
       <ToastNotification toast={toast} onClose={() => setToast(null)} />
-      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-        <div className="flex items-center gap-3 text-slate-800 font-bold tracking-tight">
-          <Building2 size={20} className="text-slate-600" />
-          INSURER DECISION
+
+      {/* Slim Header */}
+      <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 text-slate-800 font-bold text-sm">
+          <Building2 size={18} className="text-slate-600" />
+          Payer Decision
         </div>
-        <StatusBadge status={effectiveStatus} size="sm" />
+        <div className="flex items-center gap-2">
+          {isDenied && onNavigateToAppeal && (
+            <button
+              type="button"
+              onClick={onNavigateToAppeal}
+              className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldAlert size={13} /> Open Appeal &rarr;
+            </button>
+          )}
+          <StatusBadge status={effectiveStatus} size="sm" />
+        </div>
       </div>
 
-      <div className="p-6">
-        <div className="flex items-center gap-5 mb-8 bg-slate-50 border border-slate-200 rounded-xl p-6 shadow-xs">
-          <div className={cn(
-            "w-16 h-16 rounded-full flex items-center justify-center border-4 shadow-sm shrink-0",
-            isApproved ? "bg-emerald-50 border-emerald-100 text-emerald-600" : isDenied ? "bg-rose-50 border-rose-100 text-rose-600" : "bg-slate-50 border-slate-100 text-slate-600"
-          )}>
-            {isApproved ? <ShieldCheck size={32} /> : isDenied ? <ShieldX size={32} /> : <Building2 size={32} />}
-          </div>
-          <div>
-            <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Final Authorization Status</h4>
-            <div className={cn(
-              "text-3xl font-black tracking-tight",
-              isApproved ? "text-emerald-700" : isDenied ? "text-rose-700" : "text-slate-700"
-            )}>
-              {effectiveStatus}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 bg-white p-6 rounded-xl border border-slate-200 shadow-sm text-sm">
-          {effectiveAuthNumber && (
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Authorization Number</div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="text-slate-900 font-bold text-lg font-mono bg-slate-50 px-3 py-1.5 rounded border border-slate-200 inline-block shadow-2xs">
-                  {effectiveAuthNumber}
-                </div>
-                <CopyButton text={effectiveAuthNumber} label="Copy Auth #" variant="button" size="sm" />
-              </div>
-            </div>
-          )}
-          {decisionDate && (
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Decision Date</div>
-              <div className="text-slate-900 font-medium">{decisionDate}</div>
-            </div>
-          )}
-          {effectiveDenialCode && (
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Denial Code</div>
-              <div className="text-rose-900 font-bold font-mono bg-rose-50 px-2 py-1 rounded border border-rose-200 inline-block">
-                {effectiveDenialCode}
-              </div>
-            </div>
-          )}
-          {effectiveDenialReason && (
-            <div className="col-span-1 md:col-span-2 mt-2 pt-4 border-t border-slate-200">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Denial Reason</div>
-              <div className="text-slate-800 bg-rose-50/50 p-4 rounded-xl border border-rose-200 leading-relaxed shadow-xs">
-                {effectiveDenialReason}
-              </div>
-            </div>
-          )}
-
-          {isDenied && (
-            <div className="col-span-1 md:col-span-2 mt-4 p-5 rounded-xl bg-rose-50 border border-rose-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="text-xs font-bold text-rose-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <ShieldAlert size={16} /> Clinical Next-Action Required
-                </div>
-                <p className="text-xs text-rose-700 mt-1 max-w-lg leading-relaxed">
-                  The payer has denied this authorization. The AI Appeal Agent has synthesized evidence-based arguments for formal reconsideration.
-                </p>
-              </div>
-              {onNavigateToAppeal && (
-                <button
-                  type="button"
-                  onClick={onNavigateToAppeal}
-                  className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-sm transition-colors flex items-center gap-2 shrink-0 cursor-pointer"
-                >
-                  <ShieldAlert size={14} /> Proceed to Clinical Appeal &rarr;
-                </button>
+      {/* Compact Decision Summary Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <tr>
+              <th className="px-5 py-2.5 w-36">Outcome</th>
+              {!isApproved && <th className="px-4 py-2.5 w-52">Denial Code</th>}
+              <th className="px-4 py-2.5 w-36">Decision Date</th>
+              <th className="px-5 py-2.5">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="align-top">
+              <td className="px-5 py-3.5">
+                <StatusBadge status={effectiveStatus} size="sm" />
+              </td>
+              {!isApproved && (
+                <td className="px-4 py-3.5">
+                  {effectiveDenialCode ? (
+                    <span className="font-mono font-bold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                      {effectiveDenialCode}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">&mdash;</span>
+                  )}
+                </td>
               )}
-            </div>
-          )}
-        </div>
+              <td className="px-4 py-3.5 text-slate-700 font-medium">{decisionDate || '—'}</td>
+              <td className="px-5 py-3.5 text-slate-700 leading-relaxed">
+                {effectiveDenialReason || (isApproved ? 'Prior authorization approved by payer.' : '—')}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   );

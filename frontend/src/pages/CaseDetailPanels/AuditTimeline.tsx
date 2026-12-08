@@ -15,36 +15,61 @@ export function AuditTimeline({ caseId }: { caseId: string }) {
       .finally(() => setLoading(false));
   }, [caseId]);
 
-  if (loading || !data || data.events.length === 0) return null;
+  if (loading) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-xs text-slate-500">
+        Loading activity log...
+      </div>
+    );
+  }
+
+  if (!data || data.events.length === 0) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-xs text-slate-500">
+        No activity recorded yet for this case.
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 overflow-hidden">
-      <div className="p-5 border-b border-slate-200 bg-slate-50 flex items-center gap-3 text-slate-800 font-bold tracking-tight">
-        <History size={20} className="text-slate-500" />
-        AUDIT TIMELINE
-      </div>
-      
-      <div className="p-8">
-        <div className="relative border-l-2 border-slate-200 ml-4 space-y-8">
-          {data.events.map((event, index) => (
-            <div key={event.event_id || index} className="relative pl-8">
-              <div className="absolute -left-[11px] top-1.5 w-5 h-5 rounded-full bg-white border-2 border-slate-200 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-slate-400" />
-              </div>
-              
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 shadow-xs hover:border-slate-300 transition-colors">
-                <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
-                  <h4 className="font-bold text-slate-800 text-sm tracking-tight">{event.event_type.replace(/_/g, ' ')}</h4>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{new Date(event.timestamp).toLocaleString()}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <ActorBadge actor={event.actor} />
-                  {event.metadata?.details && <span className="text-slate-500">- {event.metadata.details}</span>}
-                </div>
-              </div>
-            </div>
-          ))}
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 text-slate-800 font-bold text-sm">
+          <History size={18} className="text-slate-500" />
+          Activity Log
         </div>
+        <span className="text-xs font-medium text-slate-500">{data.events.length} events</span>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <tr>
+              <th className="px-5 py-2.5 w-44">Time</th>
+              <th className="px-4 py-2.5 w-52">Event</th>
+              <th className="px-4 py-2.5 w-36">Actor</th>
+              <th className="px-5 py-2.5">Details</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {data.events.map((event, index) => (
+              <tr key={event.event_id || index} className="hover:bg-slate-50/60 align-top">
+                <td className="px-5 py-2.5 text-slate-500 whitespace-nowrap font-mono text-[11px]">
+                  {new Date(event.timestamp).toLocaleString()}
+                </td>
+                <td className="px-4 py-2.5 font-semibold text-slate-800">
+                  {event.event_type.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}
+                </td>
+                <td className="px-4 py-2.5">
+                  <ActorBadge actor={event.actor} />
+                </td>
+                <td className="px-5 py-2.5 text-slate-600">
+                  {event.metadata?.details || '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

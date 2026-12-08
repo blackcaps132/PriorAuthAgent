@@ -7,71 +7,92 @@ export interface Step {
   label: string;
   status: 'pending' | 'current' | 'completed' | 'error' | 'warning';
   description?: string;
+  disabled?: boolean;
 }
 
 interface StepperProps {
   steps: Step[];
+  activeStepId?: string;
+  onSelectStep?: (stepId: string) => void;
   className?: string;
 }
 
-export function Stepper({ steps, className }: StepperProps) {
+export function Stepper({ steps, activeStepId, onSelectStep, className }: StepperProps) {
   return (
-    <div className={cn("w-full py-4", className)}>
-      <div className="flex items-center w-full relative">
+    <div className={cn('w-full', className)}>
+      <div className="flex items-center w-full overflow-x-auto py-1 scrollbar-none">
         {steps.map((step, index) => {
           const isLast = index === steps.length - 1;
-          
+          const isSelected = activeStepId === step.id;
+          const isClickable = Boolean(onSelectStep) && !step.disabled;
+
           let iconBg = 'bg-slate-100 border-slate-300 text-slate-400';
-          let textColor = 'text-slate-500';
+          let labelColor = 'text-slate-400';
           let Icon = Clock;
-          
+
           if (step.status === 'completed') {
             iconBg = 'bg-emerald-600 border-emerald-600 text-white';
-            textColor = 'text-slate-900';
+            labelColor = 'text-slate-700';
             Icon = Check;
           } else if (step.status === 'current') {
             iconBg = 'bg-blue-600 border-blue-600 text-white';
-            textColor = 'text-blue-700 font-medium';
+            labelColor = 'text-blue-700';
             Icon = Clock;
           } else if (step.status === 'error') {
             iconBg = 'bg-rose-600 border-rose-600 text-white';
-            textColor = 'text-rose-700 font-medium';
+            labelColor = 'text-rose-700';
             Icon = AlertTriangle;
           } else if (step.status === 'warning') {
             iconBg = 'bg-amber-500 border-amber-500 text-white';
-            textColor = 'text-amber-700 font-medium';
+            labelColor = 'text-amber-800';
             Icon = AlertTriangle;
           }
 
           return (
             <React.Fragment key={step.id}>
-              <div className="flex flex-col items-center relative z-10 w-24 shrink-0 group">
-                <div className={cn(
-                  "w-8 h-8 rounded-full border-2 flex items-center justify-center transition-colors shadow-sm",
-                  iconBg
-                )}>
+              <button
+                type="button"
+                disabled={!isClickable}
+                onClick={() => isClickable && onSelectStep?.(step.id)}
+                title={step.disabled ? `${step.label} (not reached yet)` : `Open ${step.label}`}
+                className={cn(
+                  'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border transition-all shrink-0 text-left',
+                  isSelected
+                    ? 'bg-blue-50/90 border-blue-300 shadow-2xs ring-1 ring-blue-500/20'
+                    : isClickable
+                      ? 'bg-transparent border-transparent hover:bg-slate-100/80 cursor-pointer'
+                      : 'bg-transparent border-transparent opacity-55 cursor-not-allowed'
+                )}
+              >
+                <span
+                  className={cn(
+                    'w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors',
+                    iconBg
+                  )}
+                >
                   {step.status === 'current' ? (
-                    <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
                   ) : (
-                    <Icon size={14} strokeWidth={2.5} />
+                    <Icon size={12} strokeWidth={2.5} />
                   )}
-                </div>
-                <div className="mt-3 text-center">
-                  <div className={cn("text-xs font-semibold uppercase tracking-wider mb-1", textColor)}>
-                    {step.label}
-                  </div>
-                  {step.description && (
-                    <div className="text-[10px] text-slate-500 leading-tight hidden md:block">
-                      {step.description}
-                    </div>
+                </span>
+                <span
+                  className={cn(
+                    'text-xs font-semibold tracking-tight whitespace-nowrap',
+                    isSelected ? 'text-blue-700 font-bold' : labelColor
                   )}
-                </div>
-              </div>
-              
+                >
+                  {step.label}
+                </span>
+              </button>
+
               {!isLast && (
-                <div className="flex-1 h-0.5 mx-2 bg-slate-200 relative -top-6">
-                  {(step.status === 'completed' || step.status === 'current') && (
-                    <div className="absolute top-0 left-0 h-full bg-emerald-500 transition-all duration-500 w-full" />
+                <div className="flex-1 min-w-4 h-0.5 mx-1 bg-slate-200 relative rounded-full overflow-hidden">
+                  {step.status === 'completed' && (
+                    <div className="absolute inset-0 bg-emerald-500 transition-all duration-300" />
+                  )}
+                  {step.status === 'current' && (
+                    <div className="absolute inset-y-0 left-0 w-1/2 bg-blue-500 transition-all duration-300" />
                   )}
                 </div>
               )}

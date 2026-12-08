@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
-import { useParams, useLocation } from 'react-router-dom';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import apiClient from '../api/client';
 import type { CaseSummary, WorkflowStatus } from '../types/domain';
 import { IntakePanel } from './CaseDetailPanels/IntakePanel';
@@ -13,30 +13,89 @@ import { AuditTimeline } from './CaseDetailPanels/AuditTimeline';
 import { StatusBadge } from '../components/StatusBadge';
 import { CaseDetailSkeleton } from '../components/Skeleton';
 import { Stepper, type Step } from '../components/Stepper';
-import { RefreshCcw, AlertCircle, Printer } from 'lucide-react';
+import { RefreshCcw, AlertCircle, ArrowLeft, History } from 'lucide-react';
 import { cn } from '../components/Layout';
 import { CopyButton } from '../components/CopyButton';
-import { formatPatientLabel, formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../utils/clinicalLabels';
+import { QuickSearchButton } from '../components/StickyPageHeader';
+import { formatPatientLabel, formatPayerLabel, formatProcedureLabel } from '../utils/clinicalLabels';
 
-const STEP_COUNT = 6;
+const STAGE_TO_TAB: Record<string, string> = {
+  NOT_STARTED: 'intake',
+  intake_node: 'intake',
+  policy_node: 'policy',
+  evidence_node: 'evidence',
+  human_evidence_gate: 'evidence',
+  packet_node: 'packet',
+  human_packet_review_gate: 'packet',
+  human_submission_gate: 'packet',
+  submission_node: 'decision',
+  wait_for_insurer_gate: 'decision',
+  status_appeal_node: 'appeal',
+  human_appeal_review_gate: 'appeal',
+  appeal_submission_node: 'appeal',
+  cost_estimator_node: 'cost',
+  human_cost_review_gate: 'cost',
+};
+
+const STAGE_TO_STEP_ORDER: Record<string, number> = {
+  NOT_STARTED: 0,
+  intake_node: 0,
+  policy_node: 1,
+  evidence_node: 2,
+  human_evidence_gate: 2,
+  packet_node: 3,
+  human_packet_review_gate: 3,
+  human_submission_gate: 3,
+  submission_node: 4,
+  wait_for_insurer_gate: 4,
+  status_appeal_node: 5,
+  human_appeal_review_gate: 5,
+  appeal_submission_node: 5,
+  cost_estimator_node: 6,
+  human_cost_review_gate: 6,
+};
+
+function resolveDefaultTab(
+  wf: WorkflowStatus,
+  summary: CaseSummary,
+  isPolicyNotFound: boolean,
+  showCost: boolean
+): string {
+  if (isPolicyNotFound) return 'policy';
+  if (wf.workflow_status === 'DRAFT' || wf.workflow_status === 'CREATED' || wf.workflow_status === 'INTAKE_COMPLETED' || wf.workflow_status === 'INTAKE_CONFLICT') {
+    return 'intake';
+  }
+  if (wf.current_stage === 'COMPLETED') {
+    if (showCost) return 'cost';
+    if (summary.insurer?.decision) return 'decision';
+    return 'intake';
+  }
+  return STAGE_TO_TAB[wf.current_stage] || 'intake';
+}
 
 export default function CaseDetail() {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
-  const initialTab = (location.state as { initialTab?: string } | null)?.initialTab || 'overview';
+  const explicitInitialTab = (location.state as { initialTab?: string } | null)?.initialTab || null;
+
   const [summary, setSummary] = useState<CaseSummary | null>(null);
   const [workflow, setWorkflow] = useState<WorkflowStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<string>(explicitInitialTab || 'intake');
+  const hasInitializedTabRef = useRef<boolean>(Boolean(explicitInitialTab));
+  const lastStageRef = useRef<string | null>(null);
 
-  const fetchState = () => {
+  const fetchState = useCallback((isManualRefresh = false) => {
     if (!id) return;
+    if (isManualRefresh) setRefreshing(true);
     apiClient.get(`/cases/${id}`)
       .then((sumRes) => {
         const caseData: CaseSummary = sumRes.data.data;
         setSummary(caseData);
         if (caseData?.workflow) {
-          setWorkflow({
+          const wf: WorkflowStatus = {
             case_id: id,
             workflow_status: caseData.workflow.status,
             current_stage: caseData.workflow.current_stage,
@@ -44,24 +103,46 @@ export default function CaseDetail() {
             required_action: null,
             created_at: caseData.created_at || '',
             updated_at: caseData.updated_at || '',
-          });
+          };
+          setWorkflow(wf);
+
+          if (!hasInitializedTabRef.current) {
+            const pnf =
+              wf.workflow_status === 'POLICY_NOT_FOUND' ||
+              wf.workflow_status === 'POLICY_UNCERTAIN' ||
+              (wf.current_stage === 'policy_node' && wf.human_action_required);
+            const preStart =
+              ['DRAFT', 'CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(wf.workflow_status) ||
+              wf.current_stage === 'NOT_STARTED';
+            const finished = wf.current_stage === 'COMPLETED' && !pnf && !preStart;
+            const stageIdx = finished ? 6 : (STAGE_TO_STEP_ORDER[wf.current_stage] ?? 0);
+            const hasCost = !pnf && (stageIdx >= 6 || Boolean(caseData.cost?.status) || (finished && caseData.insurer?.decision === 'APPROVED'));
+            setActiveTab(resolveDefaultTab(wf, caseData, pnf, hasCost));
+            hasInitializedTabRef.current = true;
+          }
+        }
+        if (isManualRefresh) {
+          setRefreshKey((k) => k + 1);
         }
       })
       .catch(console.error)
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    setActiveTab(initialTab);
-    lastStageRef.current = null;
-    fetchState();
+      .finally(() => {
+        setLoading(false);
+        if (isManualRefresh) setRefreshing(false);
+      });
   }, [id]);
 
-  // Auto-polling for real-time AI updates & insurer determinations
+  useEffect(() => {
+    hasInitializedTabRef.current = Boolean(explicitInitialTab);
+    setActiveTab(explicitInitialTab || 'intake');
+    lastStageRef.current = null;
+    fetchState();
+  }, [id, explicitInitialTab, fetchState]);
+
+  // Auto-polling for real-time updates while AI nodes are running
   useEffect(() => {
     if (!workflow) return;
 
-    // Check if the case is waiting for insurer email response or active in AI graph
     const isWaitingForInsurer =
       workflow.current_stage === 'wait_for_insurer_gate' ||
       workflow.workflow_status === 'WAITING_FOR_INSURER' ||
@@ -86,6 +167,7 @@ export default function CaseDetail() {
       !workflow.human_action_required &&
       activeAiStages.has(workflow.current_stage) &&
       workflow.workflow_status !== 'COMPLETED' &&
+      workflow.workflow_status !== 'DRAFT' &&
       workflow.workflow_status !== 'CREATED' &&
       workflow.workflow_status !== 'INTAKE_COMPLETED' &&
       workflow.workflow_status !== 'INTAKE_CONFLICT' &&
@@ -102,59 +184,34 @@ export default function CaseDetail() {
     if (isWaitingForInsurer) {
       const interval = setInterval(() => {
         if (!document.hidden) fetchState();
-      }, 3600000);
+      }, 10000);
       return () => clearInterval(interval);
     }
-  }, [id, workflow?.workflow_status, workflow?.current_stage, workflow?.human_action_required, summary?.insurer?.decision, summary?.insurer?.is_reconsideration_pending, activeTab]);
+  }, [id, workflow, summary?.insurer?.decision, summary?.insurer?.is_reconsideration_pending, activeTab, fetchState]);
 
-  const lastStageRef = useRef<string | null>(null);
-
-  // Auto-navigate to tabs based on workflow stage
+  // Auto-advance active view when workflow progresses to a new stage
   useEffect(() => {
     if (!workflow) return;
 
     if (lastStageRef.current && lastStageRef.current !== workflow.current_stage) {
       const stage = workflow.current_stage;
-      if (stage === 'policy_node') {
-        if (activeTab === 'intake') setActiveTab('policy');
-      }
-      else if (stage === 'evidence_node' || stage === 'human_evidence_gate') {
-        if (activeTab === 'intake' || activeTab === 'policy') setActiveTab('evidence');
-      }
-      else if (stage === 'packet_node' || stage === 'human_packet_review_gate') {
-        // If they just submitted evidence, move them to the packet review tab
-        if (activeTab === 'evidence' || activeTab === 'overview') setActiveTab('packet');
-      }
-      else if (stage === 'submission_node' || stage === 'wait_for_insurer_gate') {
-        // If they just approved the packet, move them to the decision tab
-        if (activeTab === 'packet') setActiveTab('decision');
+      if (stage === 'policy_node' && activeTab === 'intake') {
+        setActiveTab('policy');
+      } else if ((stage === 'evidence_node' || stage === 'human_evidence_gate') && (activeTab === 'intake' || activeTab === 'policy')) {
+        setActiveTab('evidence');
+      } else if ((stage === 'packet_node' || stage === 'human_packet_review_gate') && activeTab === 'evidence') {
+        setActiveTab('packet');
+      } else if ((stage === 'submission_node' || stage === 'wait_for_insurer_gate') && activeTab === 'packet') {
+        setActiveTab('decision');
+      } else if ((stage === 'cost_estimator_node' || stage === 'human_cost_review_gate') && activeTab === 'decision') {
+        setActiveTab('cost');
       }
     }
     lastStageRef.current = workflow.current_stage;
-  }, [workflow?.current_stage, workflow?.workflow_status, activeTab]);
+  }, [workflow, activeTab]);
 
   if (loading) return <CaseDetailSkeleton />;
   if (!summary || !workflow || !id) return <div className="p-12 text-center text-rose-500">Case not found.</div>;
-
-  // Map every graph node (including the human gates) onto a visible step, so
-  // pausing at a gate still shows the preceding stages as completed.
-  const STAGE_TO_STEP: Record<string, number> = {
-    NOT_STARTED: 0,
-    intake_node: 0,
-    policy_node: 1,
-    evidence_node: 2,
-    human_evidence_gate: 2,
-    packet_node: 3,
-    human_packet_review_gate: 3,
-    human_submission_gate: 3,
-    submission_node: 4,
-    wait_for_insurer_gate: 4,
-    status_appeal_node: 5,
-    human_appeal_review_gate: 5,
-    appeal_submission_node: 5,
-    cost_estimator_node: 6,
-    human_cost_review_gate: 6,
-  };
 
   const isPolicyNotFound =
     workflow.workflow_status === 'POLICY_NOT_FOUND' ||
@@ -162,325 +219,247 @@ export default function CaseDetail() {
     (workflow.current_stage === 'policy_node' && workflow.human_action_required);
 
   const isPreStart =
-    ['CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(workflow.workflow_status) ||
+    ['DRAFT', 'CREATED', 'INTAKE_COMPLETED', 'INTAKE_CONFLICT'].includes(workflow.workflow_status) ||
     workflow.current_stage === 'NOT_STARTED';
 
   const isFinished = workflow.current_stage === 'COMPLETED' && !isPolicyNotFound && !isPreStart;
   const currentStageIndex = isFinished
-    ? STEP_COUNT
-    : (isPolicyNotFound ? 1 : STAGE_TO_STEP[workflow.current_stage] ?? 0);
+    ? 6
+    : (isPolicyNotFound ? 1 : STAGE_TO_STEP_ORDER[workflow.current_stage] ?? 0);
 
-  const getStepStatus = (index: number): Step['status'] => {
-    if (index === 0) {
-      if (workflow.workflow_status === 'CREATED') return 'current';
-      if (workflow.workflow_status === 'INTAKE_CONFLICT') return 'warning';
-      return 'completed';
-    }
-    if (index === 1) {
-      if (isPolicyNotFound) return 'error';
-      if (currentStageIndex === 1) {
-        return workflow.human_action_required ? 'warning' : 'current';
-      }
-      if (currentStageIndex > 1) return 'completed';
-      return 'pending';
-    }
-    if (isPolicyNotFound) return 'pending';
-    if (isFinished) return 'completed';
-    if (index < currentStageIndex) return 'completed';
-    if (index === currentStageIndex) {
-      if (workflow.human_action_required) return 'warning';
-      return 'current';
-    }
-    return 'pending';
-  };
-
-  const steps: Step[] = [
-    { id: 'intake', label: 'Intake', status: getStepStatus(0) },
-    { id: 'policy', label: 'Policy', status: getStepStatus(1) },
-    { id: 'evidence', label: 'Evidence', status: getStepStatus(2) },
-    { id: 'review', label: 'Review', status: getStepStatus(3) },
-    { id: 'insurer', label: 'Insurer', status: getStepStatus(4) },
-    { id: 'decision', label: 'Decision', status: getStepStatus(5) },
-  ];
-
-  // Tab Logic — also driven by what actually exists on the case, so a tab does
-  // not disappear just because the workflow has moved on.
-  const showPacket = !isPolicyNotFound && currentStageIndex >= 3;
-  const showDecision = !isPolicyNotFound && (currentStageIndex >= 4 || !!summary.insurer?.decision);
-  const showAppeal = !isPolicyNotFound && (
-    (!!summary.appeal?.status && summary.appeal.status !== 'NOT_REQUIRED') ||
+  const showPacket = !isPolicyNotFound && !isPreStart && currentStageIndex >= 3;
+  const showDecision = !isPolicyNotFound && !isPreStart && (currentStageIndex >= 4 || Boolean(summary.insurer?.decision));
+  const showAppeal = !isPolicyNotFound && !isPreStart && (
+    (Boolean(summary.appeal?.status) && summary.appeal.status !== 'NOT_REQUIRED') ||
     (summary.appeal?.cycle_count ?? 0) > 0 ||
-    !!summary.appeal?.submission_id ||
-    !!summary.appeal?.has_appeal ||
+    Boolean(summary.appeal?.submission_id) ||
+    Boolean(summary.appeal?.has_appeal) ||
     workflow.current_stage === 'human_appeal_review_gate' ||
     workflow.current_stage === 'status_appeal_node' ||
     workflow.current_stage === 'appeal_submission_node'
   );
-  const showCost = !isPolicyNotFound && (currentStageIndex >= 6 || !!summary.cost?.status || isFinished);
+  const showCost = !isPolicyNotFound && !isPreStart && (
+    currentStageIndex >= 6 ||
+    Boolean(summary.cost?.status) ||
+    (isFinished && summary.insurer?.decision === 'APPROVED')
+  );
 
-  const tabs = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'intake', label: 'Intake' },
-    { id: 'policy', label: 'Policy' },
-    { id: 'evidence', label: 'Evidence' },
-    ...(showPacket ? [{ id: 'packet', label: 'Packet' }] : []),
-    ...(showDecision ? [{ id: 'decision', label: 'Insurer Decision' }] : []),
-    ...(showAppeal ? [{ id: 'appeal', label: 'Appeal' }] : []),
-    ...(showCost ? [{ id: 'cost', label: 'Cost Estimate' }] : []),
-    { id: 'audit', label: 'Audit Trail' },
+  const getStepStatus = (stepId: string): Step['status'] => {
+    switch (stepId) {
+      case 'intake':
+        if (workflow.workflow_status === 'DRAFT' || workflow.workflow_status === 'CREATED') return 'current';
+        if (workflow.workflow_status === 'INTAKE_CONFLICT') return 'warning';
+        return 'completed';
+
+      case 'policy':
+        if (isPreStart) return 'pending';
+        if (isPolicyNotFound) return 'error';
+        if (currentStageIndex === 1) return workflow.human_action_required ? 'warning' : 'current';
+        return currentStageIndex > 1 || isFinished ? 'completed' : 'pending';
+
+      case 'evidence':
+        if (isPreStart || isPolicyNotFound) return 'pending';
+        if (workflow.current_stage === 'human_evidence_gate') return 'warning';
+        if (workflow.current_stage === 'evidence_node') return 'current';
+        return currentStageIndex > 2 || isFinished ? 'completed' : 'pending';
+
+      case 'packet':
+        if (isPolicyNotFound || currentStageIndex < 3) return 'pending';
+        if (workflow.current_stage === 'human_packet_review_gate' || workflow.current_stage === 'human_submission_gate') {
+          return 'warning';
+        }
+        if (workflow.current_stage === 'packet_node') return 'current';
+        return currentStageIndex > 3 || isFinished ? 'completed' : 'pending';
+
+      case 'decision':
+        if (isPolicyNotFound || !showDecision) return 'pending';
+        if (summary.insurer?.decision === 'APPROVED' || isFinished) return 'completed';
+        if (summary.insurer?.is_reconsideration_pending || workflow.current_stage === 'wait_for_insurer_gate' || workflow.current_stage === 'submission_node') {
+          return 'current';
+        }
+        if (summary.insurer?.decision === 'DENIED') return 'warning';
+        return 'pending';
+
+      case 'appeal':
+        if (!showAppeal) return 'pending';
+        if (summary.insurer?.decision === 'APPROVED') return 'completed';
+        if (workflow.current_stage === 'human_appeal_review_gate') return 'warning';
+        if (workflow.current_stage === 'status_appeal_node' || workflow.current_stage === 'appeal_submission_node' || summary.insurer?.is_reconsideration_pending) {
+          return 'current';
+        }
+        return summary.appeal?.status === 'SUBMITTED' ? 'completed' : 'pending';
+
+      case 'cost':
+        if (!showCost) return 'pending';
+        if (isFinished) return 'completed';
+        if (workflow.current_stage === 'human_cost_review_gate') return 'warning';
+        if (workflow.current_stage === 'cost_estimator_node') return 'current';
+        return 'pending';
+
+      default:
+        return 'pending';
+    }
+  };
+
+  const isIntakePending = workflow.workflow_status === 'DRAFT' || workflow.workflow_status === 'CREATED';
+  const steps: Step[] = [
+    { id: 'intake', label: 'Intake', status: getStepStatus('intake'), disabled: false },
+    { id: 'policy', label: 'Policy', status: getStepStatus('policy'), disabled: isPreStart && isIntakePending },
+    { id: 'evidence', label: 'Evidence', status: getStepStatus('evidence'), disabled: isPolicyNotFound || (isPreStart && isIntakePending) },
+    { id: 'packet', label: 'Draft', status: getStepStatus('packet'), disabled: !showPacket },
+    { id: 'decision', label: 'Decision', status: getStepStatus('decision'), disabled: !showDecision },
+    ...(showAppeal ? [{ id: 'appeal', label: 'Appeal', status: getStepStatus('appeal'), disabled: false }] : []),
+    ...(showCost ? [{ id: 'cost', label: 'Cost', status: getStepStatus('cost'), disabled: false }] : []),
   ];
 
-  const handleResolveGate = () => {
-    let target = 'overview';
-    if (workflow.current_stage === 'intake_node') target = 'intake';
-    else if (workflow.current_stage === 'human_packet_review_gate') target = 'packet';
-    else if (workflow.current_stage === 'human_evidence_gate') target = 'evidence';
-    else if (workflow.current_stage === 'wait_for_insurer_gate') target = 'decision';
-    else if (workflow.current_stage === 'human_appeal_review_gate') target = 'appeal';
-    else if (workflow.current_stage === 'human_cost_review_gate') target = 'cost';
-    setActiveTab(target);
+  const actionTargetTab = resolveDefaultTab(workflow, summary, isPolicyNotFound, showCost);
+  const showJumpToAction = workflow.human_action_required && activeTab !== actionTargetTab;
+
+  const actionButtonLabel: Record<string, string> = {
+    intake: 'Verify Intake',
+    policy: 'Review Policy',
+    evidence: 'Upload Docs',
+    packet: 'Review Draft',
+    decision: 'View Decision',
+    appeal: 'Review Appeal',
+    cost: 'Review Cost',
   };
 
   return (
-    <div className="space-y-6 pb-24 max-w-6xl mx-auto print:space-y-0 print:pb-0 print:max-w-none print:w-full">
-      {/* Case Header Card (Static Top Overview) */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden no-print">
-        <div className="p-6">
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-3 mb-1 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight font-mono">{id}</h1>
-                  <CopyButton text={id} size="sm" variant="badge" label="Copy ID" />
-                </div>
-                <StatusBadge status={workflow.human_action_required ? 'REVIEW_REQUIRED' : workflow.workflow_status} size="md" />
-                {summary.insurer?.is_reconsideration_pending ? (
-                  <StatusBadge status="APPEAL_SUBMITTED" size="md" />
-                ) : (
-                  summary.insurer?.decision && <StatusBadge status={summary.insurer.decision} size="md" />
-                )}
-              </div>
-              <p className="text-slate-500 font-medium">Prior Authorization Request</p>
-
-              <div className="flex flex-wrap gap-8 text-sm mt-5">
-                <div>
-                  <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Patient</span>
-                  <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                    {formatPatientLabel(summary.patient.patient_id)}
-                    <CopyButton text={summary.patient.patient_id} size="xs" variant="ghost" title="Copy Patient ID" />
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Payer</span>
-                  <span className="font-semibold text-slate-800">{formatPayerLabel(summary.request.payer_id)}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Procedure</span>
-                  <span className="font-semibold text-slate-800">{formatProcedureLabel(summary.request.procedure_id)}</span>
-                </div>
-                {summary.patient?.member_id && (
-                  <div>
-                    <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Member ID</span>
-                    <span className="font-mono font-semibold text-slate-800 flex items-center gap-1">
-                      {summary.patient.member_id}
-                      <CopyButton text={summary.patient.member_id} size="xs" variant="ghost" title="Copy Member ID" />
-                    </span>
-                  </div>
-                )}
-                {summary.request?.provider_npi && (
-                  <div>
-                    <span className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Provider NPI</span>
-                    <span className="font-mono font-semibold text-slate-800 flex items-center gap-1">
-                      {summary.request.provider_npi}
-                      <CopyButton text={summary.request.provider_npi} size="xs" variant="ghost" title="Copy Provider NPI" />
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-3 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
-                title="Print or Export Case Summary"
+    <div className="pb-20 print:pb-0">
+      {/* Single Compact Sticky Header + Interactive Workflow Checklist */}
+      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs no-print">
+        <div className="max-w-6xl mx-auto px-6 sm:px-8 py-3 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100">
+          {/* Left: Back + Case ID + Status + Inline Clinical Context */}
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link
+                to="/cases"
+                className="text-xs font-medium text-slate-500 hover:text-blue-600 inline-flex items-center gap-1 mr-1 transition-colors"
               >
-                <Printer size={16} className="text-slate-500" />
-                <span>Print</span>
-              </button>
-              <button
-                onClick={fetchState}
-                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <RefreshCcw size={16} className={loading ? "animate-spin" : ""} /> Refresh
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Workflow Visualizer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-8 py-2">
-          <Stepper steps={steps} />
-        </div>
-      </div>
-
-      {workflow.human_action_required && (
-        <div className="bg-amber-50/90 border border-amber-300 ring-1 ring-amber-400/25 p-5 rounded-xl flex items-start gap-4 shadow-sm no-print">
-          <div className="relative mt-0.5 shrink-0">
-            <AlertCircle className="text-amber-600" size={24} />
-            <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-            </span>
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-amber-900 flex items-center gap-2">
-              Human Review Gate Active
-            </h3>
-            <div className="mt-1 text-sm text-amber-800">
-              The AI workflow has paused and requires human intervention at the <strong>{formatStageLabel(workflow.current_stage)}</strong> stage.
-            </div>
-            <button
-              onClick={handleResolveGate}
-              className="mt-3 text-amber-900 bg-amber-200/80 hover:bg-amber-200 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors border border-amber-300 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              Resolve Review Gate &rarr;
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Persistent Sticky Case Context & Tabs Bar */}
-      <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-sm px-4 pt-3 pb-1 no-print transition-all">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
-          {/* Left Context: Patient, Case, Payer, Status */}
-          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <div className="flex items-center gap-1 font-mono font-bold text-slate-900 text-sm">
-              <span>{id}</span>
+                <ArrowLeft size={13} /> Cases
+              </Link>
+              <span className="text-slate-300">/</span>
+              <h1 className="text-base font-bold text-slate-900 tracking-tight font-mono">{id}</h1>
               <CopyButton text={id} size="xs" variant="ghost" title="Copy Case ID" />
+              <StatusBadge
+                status={workflow.human_action_required ? 'REVIEW_REQUIRED' : workflow.workflow_status}
+                size="sm"
+              />
+              {summary.insurer?.is_reconsideration_pending && (
+                <StatusBadge status="APPEAL_SUBMITTED" size="sm" />
+              )}
             </div>
-            <span className="text-slate-300">&bull;</span>
-            <div className="text-xs font-semibold text-slate-800 truncate">
-              {formatPatientLabel(summary.patient.patient_id)}
-            </div>
-            <span className="text-slate-300 hidden md:inline">&bull;</span>
-            <div className="text-xs text-slate-500 hidden md:flex items-center gap-1 truncate">
-              <span className="text-slate-700 font-medium">{formatPayerLabel(summary.request.payer_id)}</span>
-              <span>/</span>
-              <span className="text-slate-700 font-medium">{formatProcedureLabel(summary.request.procedure_id)}</span>
-            </div>
-            <div className="ml-1">
-              <StatusBadge status={workflow.human_action_required ? 'REVIEW_REQUIRED' : workflow.workflow_status} size="sm" />
+
+            <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">{formatPatientLabel(summary.patient.patient_id)}</span>
+              <span className="text-slate-300">&bull;</span>
+              <span>{formatPayerLabel(summary.request.payer_id)}</span>
+              <span className="text-slate-300">&bull;</span>
+              <span className="font-medium text-slate-800">{formatProcedureLabel(summary.request.procedure_id)}</span>
+              {summary.patient?.member_id && (
+                <>
+                  <span className="text-slate-300 hidden sm:inline">&bull;</span>
+                  <span className="font-mono text-[11px] text-slate-500 hidden sm:inline">
+                    Member: {summary.patient.member_id}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Right Context Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            {workflow.human_action_required && (
+          {/* Right: Contextual Action + Activity Toggle + Print + Refresh */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {showJumpToAction && (
               <button
                 type="button"
-                onClick={handleResolveGate}
-                className="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-md shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                onClick={() => setActiveTab(actionTargetTab)}
+                className="text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <AlertCircle size={13} />
-                <span>Resolve Gate</span>
+                <span>{actionButtonLabel[actionTargetTab] || 'Review Now'} &rarr;</span>
               </button>
             )}
+
             <button
               type="button"
-              onClick={fetchState}
-              className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-              title="Refresh Case State"
+              onClick={() => setActiveTab(activeTab === 'audit' ? actionTargetTab : 'audit')}
+              className={cn(
+                'text-xs font-semibold border px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer',
+                activeTab === 'audit'
+                  ? 'bg-slate-800 text-white border-slate-800'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              )}
+              title="Toggle Activity Log"
             >
-              <RefreshCcw size={12} className={loading ? "animate-spin" : ""} />
-              <span>Refresh</span>
+              <History size={13} />
+              <span>Activity</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => fetchState(true)}
+              disabled={refreshing}
+              className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              title="Refresh Case"
+            >
+              <RefreshCcw size={13} className={loading || refreshing ? 'animate-spin text-blue-600' : ''} />
+              <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+
+            <QuickSearchButton />
           </div>
         </div>
 
-        {/* Sticky Tabs Navigation */}
-        <nav className="flex space-x-6 overflow-x-auto pt-1 scrollbar-none" aria-label="Tabs">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "whitespace-nowrap py-2.5 px-1 border-b-2 font-semibold text-xs tracking-wide transition-colors cursor-pointer",
-                activeTab === tab.id
-                  ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+        {/* Interactive Workflow Checklist (Clicking any unlocked step opens its view) */}
+        <Stepper
+          steps={steps}
+          activeStepId={activeTab}
+          onSelectStep={(stepId) => setActiveTab(stepId)}
+        />
+        </div>
       </div>
 
-      {/* Tab Content */}
-      <div className="mt-6">
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <IntakePanel caseId={id} onUpdate={fetchState} workflow={workflow} readOnly={true} />
-            <PolicyPanel caseId={id} workflow={workflow} />
-            <EvidencePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
-          </div>
-        )}
-
+      {/* Active Stage Content */}
+      <div key={refreshKey} className="max-w-6xl mx-auto px-6 sm:px-8 pt-5 print:p-0 print:max-w-none print:w-full">
         {activeTab === 'intake' && (
-          <div>
-            <IntakePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
-          </div>
+          <IntakePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
         )}
 
         {activeTab === 'policy' && (
-          <div>
-            <PolicyPanel caseId={id} workflow={workflow} />
-          </div>
+          <PolicyPanel caseId={id} workflow={workflow} />
         )}
 
         {activeTab === 'evidence' && (
-          <div>
-            <EvidencePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
-          </div>
+          <EvidencePanel caseId={id} onUpdate={fetchState} workflow={workflow} />
         )}
 
         {showPacket && activeTab === 'packet' && (
-          <div>
-            <PacketPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} />
-          </div>
+          <PacketPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} />
         )}
 
         {showDecision && activeTab === 'decision' && (
-          <div>
-            <InsurerDecisionPanel
-              caseId={id}
-              onUpdate={fetchState}
-              currentStage={workflow.current_stage}
-              caseSummary={summary}
-              activeTab={activeTab}
-              onNavigateToAppeal={() => setActiveTab('appeal')}
-            />
-          </div>
+          <InsurerDecisionPanel
+            caseId={id}
+            onUpdate={fetchState}
+            currentStage={workflow.current_stage}
+            caseSummary={summary}
+            activeTab={activeTab}
+            onNavigateToAppeal={() => setActiveTab('appeal')}
+          />
         )}
 
         {showAppeal && activeTab === 'appeal' && (
-          <div>
-            <AppealPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseSummary={summary} />
-          </div>
+          <AppealPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseSummary={summary} />
         )}
 
         {showCost && activeTab === 'cost' && (
-          <div>
-            <CostPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseData={summary} />
-          </div>
+          <CostPanel caseId={id} onUpdate={fetchState} currentStage={workflow.current_stage} caseData={summary} />
         )}
 
         {activeTab === 'audit' && (
-          <div>
-            <AuditTimeline caseId={id} />
-          </div>
+          <AuditTimeline caseId={id} />
         )}
       </div>
     </div>

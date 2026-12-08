@@ -1,6 +1,10 @@
+import base64
+import mimetypes
 import os
 import uuid
+import pymupdf
 from fastapi import APIRouter, Depends, Request, UploadFile, File, Form
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.api import deps
@@ -11,6 +15,7 @@ from app.core.exceptions import AppException
 from app.models.enums import DocumentType
 from app.services.document_extractor import DocumentExtractionService
 from app.services.evidence_context import find_requirement, resolve_document_type
+from app.utils.document_parser import resolve_document_file_path
 
 router = APIRouter()
 
@@ -157,6 +162,98 @@ def get_document(
         data=DocumentResponse.model_validate(db_doc),
         request_id=request_id
     )
+
+
+@router.get("/documents/{document_id}/file")
+def view_document_file(
+    document_id: str,
+    db: Session = Depends(deps.get_db),
+):
+    """Stream the actual stored document (or extracted text fallback) inline for browser viewing."""
+    db_doc = document.get(db, id=document_id)
+    if not db_doc:
+        raise AppException(message="Document not found", status_code=404, error_code="NOT_FOUND")
+
+    real_path = resolve_document_file_path(db_doc.file_path, db_doc.filename)
+    if real_path and os.path.exists(real_path):
+        media_type, _ = mimetypes.guess_type(db_doc.filename or real_path)
+        if not media_type:
+            ext = os.path.splitext(db_doc.filename or real_path)[1].lower()
+            media_type = {
+                ".pdf": "application/pdf",
+                ".txt": "text/plain; charset=utf-8",
+                ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                ".doc": "application/msword",
+            }.get(ext, "application/octet-stream")
+        safe_name = (db_doc.filename or os.path.basename(real_path)).replace('"', '')
+        return FileResponse(
+            path=real_path,
+            media_type=media_type,
+            headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+        )
+
+    if db_doc.extracted_text:
+        safe_name = (db_doc.filename or f"{document_id}.txt").replace('"', '')
+        return Response(
+            content=db_doc.extracted_text,
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f'inline; filename="{safe_name}.txt"'},
+        )
+
+    raise AppException(message="Document file not found on disk", status_code=404, error_code="FILE_NOT_FOUND")
+
+
+@router.get("/documents/{document_id}/preview")
+def preview_document_readonly(
+    document_id: str,
+    db: Session = Depends(deps.get_db),
+):
+    """Render stored PDF pages as read-only PNG images (or read-only text) so browser PDF editing tools are never exposed."""
+    db_doc = document.get(db, id=document_id)
+    if not db_doc:
+        raise AppException(message="Document not found", status_code=404, error_code="NOT_FOUND")
+
+    real_path = resolve_document_file_path(db_doc.file_path, db_doc.filename)
+    ext = os.path.splitext(db_doc.filename or real_path or "")[1].lower()
+
+    if real_path and os.path.exists(real_path) and ext == ".pdf":
+        pages = []
+        pdf_doc = pymupdf.open(real_path)
+        try:
+            matrix = pymupdf.Matrix(2, 2)
+            for page in pdf_doc:
+                png_bytes = page.get_pixmap(matrix=matrix).tobytes("png")
+                b64 = base64.b64encode(png_bytes).decode("ascii")
+                pages.append(f"data:image/png;base64,{b64}")
+        finally:
+            pdf_doc.close()
+        return {
+            "document_id": db_doc.id,
+            "filename": db_doc.filename,
+            "format": "images",
+            "page_count": len(pages),
+            "pages": pages,
+        }
+
+    if real_path and os.path.exists(real_path) and ext == ".txt":
+        with open(real_path, "r", encoding="utf-8", errors="replace") as f:
+            text_content = f.read()
+        return {
+            "document_id": db_doc.id,
+            "filename": db_doc.filename,
+            "format": "text",
+            "text": text_content,
+        }
+
+    if db_doc.extracted_text:
+        return {
+            "document_id": db_doc.id,
+            "filename": db_doc.filename,
+            "format": "text",
+            "text": db_doc.extracted_text,
+        }
+
+    raise AppException(message="Document preview unavailable", status_code=404, error_code="FILE_NOT_FOUND")
 
 
 @router.post("/patients/{patient_id}/documents", response_model=StandardResponse[DocumentResponse])

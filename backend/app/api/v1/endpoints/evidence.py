@@ -159,18 +159,31 @@ def get_evidence(
     import json
     assessments = json.loads(ev.assessment_json) if ev.assessment_json else []
 
-    # Resolve any raw UUIDs to their actual physical PDF document name or EHR history record
+    # Resolve any raw UUIDs to their actual physical PDF document name or EHR history record,
+    # while preserving `document_id` so the UI can open/view the underlying file directly.
+    case_obj = db.query(Case).filter(Case.id == case_id).first()
+    case_docs = []
+    if case_obj:
+        case_docs = db.query(Document).filter(
+            (Document.case_id == case_id) |
+            ((Document.patient_id == case_obj.patient_id) & (Document.case_id == None))
+        ).all()
+    docs_by_filename = {d.filename: d for d in case_docs if d.filename}
+
     for ass in assessments:
         for item in ass.get("evidence", []):
             sid = item.get("source_document_id")
             if sid and len(sid) == 36 and "-" in sid:
                 d = db.query(Document).filter(Document.id == sid).first()
                 if d and d.filename:
+                    item["document_id"] = d.id
                     item["source_document_id"] = d.filename
                 else:
                     ph = db.query(PatientHistory).filter(PatientHistory.id == sid).first()
                     if ph:
                         item["source_document_id"] = f"EHR: PatientHistory ({ph.record_type})"
+            elif sid and sid in docs_by_filename:
+                item["document_id"] = docs_by_filename[sid].id
 
     return {
         "case_id": case_id,

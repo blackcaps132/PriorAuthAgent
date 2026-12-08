@@ -126,14 +126,7 @@ def test_1_happy_path(shared_case, monkeypatch):
     for event in app_graph.stream(initial_state, config):
         pass
         
-    # Stopped at human_evidence_gate so staff can review verified requirements
-    assert app_graph.get_state(config).next == ("human_evidence_gate",)
-    
-    # Staff clicks Send to Packet Agent
-    for event in app_graph.stream(Command(resume="RESUME"), config):
-        pass
-        
-    # Stopped at human_packet_review_gate
+    # Complete evidence routes straight into packet_node -> human_packet_review_gate
     assert app_graph.get_state(config).next == ("human_packet_review_gate",)
     
     # Human Approves Packet
@@ -200,17 +193,12 @@ def test_2_missing_evidence(shared_case, monkeypatch):
     # Halts at human_evidence_gate
     assert app_graph.get_state(config).next == ("human_evidence_gate",)
     
-    # Resume after human uploads doc -> re-assesses evidence, then halts at human_evidence_gate with COMPLETE
+    # Resume after human uploads doc -> re-assesses evidence (COMPLETE) and automatically advances to draft review
     for event in app_graph.stream(Command(resume="UPLOADED"), config):
         pass
         
-    assert app_graph.get_state(config).next == ("human_evidence_gate",)
-    assert call_count == 2
-
-    # Staff clicks Send to Packet Agent
-    for event in app_graph.stream(Command(resume="RESUME"), config):
-        pass
     assert app_graph.get_state(config).next == ("human_packet_review_gate",)
+    assert call_count == 2
 
 def test_3_packet_rejected(shared_case, monkeypatch):
     import app.workflows.nodes as nodes
@@ -220,9 +208,6 @@ def test_3_packet_rejected(shared_case, monkeypatch):
     for event in app_graph.stream({"case_id": shared_case}, config):
         pass
 
-    assert app_graph.get_state(config).next == ("human_evidence_gate",)
-    for event in app_graph.stream(Command(resume="RESUME"), config):
-        pass
     assert app_graph.get_state(config).next == ("human_packet_review_gate",)
         
     state = app_graph.get_state(config).values
@@ -241,7 +226,6 @@ def test_5_insurer_denial_and_appeal(shared_case, monkeypatch):
     
     config = {"configurable": {"thread_id": "test_5_denial"}}
     for event in app_graph.stream({"case_id": shared_case}, config): pass
-    for event in app_graph.stream(Command(resume="RESUME"), config): pass
         
     state = app_graph.get_state(config).values
     state["human_review_status"] = "APPROVED"

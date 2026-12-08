@@ -182,16 +182,11 @@ def test_1_happy_path_e2e(client, setup_case_data):
     resp = client.post(f"/api/v1/cases/{case_id}/workflow/start")
     assert resp.status_code == 200
     
-    # Workflow should halt at human_evidence_gate so staff can review
+    # All evidence present -> workflow automatically generates draft and stops at human_packet_review_gate
     resp = client.get(f"/api/v1/cases/{case_id}/workflow")
     assert resp.status_code == 200
-    assert resp.json()["current_stage"] == "human_evidence_gate"
-    assert resp.json()["human_action_required"] == True
-    
-    # Staff clicks "Send to Packet Agent" -> proceeds to packet review
-    resp = client.post(f"/api/v1/cases/{case_id}/workflow/resume", json={"action": "RESUME", "actor_id": "TEST_USER"})
-    assert resp.status_code == 200
     assert resp.json()["current_stage"] == "human_packet_review_gate"
+    assert resp.json()["human_action_required"] == True
     
     # 2. Approve Packet
     resp = client.post(f"/api/v1/cases/{case_id}/review", json={"action": "APPROVE", "reviewer_id": "TEST_USER"})
@@ -349,13 +344,8 @@ def test_2_missing_evidence_loop(client):
     resp = client.post(f"/api/v1/cases/{case_id}/evidence/upload", json={"filename": "imaging.txt", "content": "Found imaging", "doc_type": "CLINICAL_NOTE"})
     assert resp.status_code == 200
     
-    # Verify evidence was reassessed and pauses at human_evidence_gate with COMPLETE
+    # Verify evidence was reassessed as COMPLETE and automatically generated packet draft
     resp = client.get(f"/api/v1/cases/{case_id}/workflow")
-    assert resp.json()["current_stage"] == "human_evidence_gate"
-    
-    # Staff clicks "Send to Packet Agent" -> proceeds to packet review
-    resp = client.post(f"/api/v1/cases/{case_id}/workflow/resume", json={"action": "RESUME", "actor_id": "TEST_USER"})
-    assert resp.status_code == 200
     assert resp.json()["current_stage"] == "human_packet_review_gate"
     
     nodes.llm_service.generate_structured = original_generate

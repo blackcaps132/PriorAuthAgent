@@ -41,7 +41,7 @@ export function formatPatientLabel(patientId?: string | null): string {
   if (!patientId) return 'Unknown Patient';
   const found = PATIENT_MAP[patientId];
   if (found) {
-    return `${found.name} (${patientId})`;
+    return found.name;
   }
   return patientId.replace(/_/g, ' ');
 }
@@ -59,7 +59,7 @@ export function formatPayerLabel(payerId?: string | null): string {
   if (!payerId) return 'Unknown Payer';
   const found = PAYER_MAP[payerId];
   if (found) {
-    return `${found.name} (${payerId})`;
+    return found.name;
   }
   return payerId;
 }
@@ -76,25 +76,103 @@ export function formatProcedureLabel(procedureId?: string | null): string {
 export function formatStageLabel(stage?: string | null): string {
   if (!stage) return 'Draft';
   const map: Record<string, string> = {
-    'intake_node': 'Intake Extraction',
-    'policy_node': 'Policy Matching',
-    'evidence_node': 'Evidence Evaluation',
-    'human_evidence_gate': 'Evidence Review Gate',
-    'packet_node': 'Packet Compilation',
-    'human_packet_review_gate': 'Packet Review Gate',
-    'submission_node': 'Submitted to Payer',
-    'wait_for_insurer_gate': 'Awaiting Payer Decision',
-    'status_appeal_node': 'Appeal Evaluation',
-    'human_appeal_review_gate': 'Appeal Review Gate',
-    'appeal_submission_node': 'Appeal Submitted',
-    'cost_node': 'Cost Estimation',
-    'human_cost_review_gate': 'Cost Notice Gate',
+    'NOT_STARTED': 'Not Started',
+    'intake_node': 'Intake',
+    'policy_node': 'Policy Check',
+    'evidence_node': 'Evidence Check',
+    'human_evidence_gate': 'Missing Docs',
+    'packet_node': 'Drafting',
+    'human_packet_review_gate': 'Draft Review',
+    'human_submission_gate': 'Ready to Send',
+    'submission_node': 'Submitted',
+    'wait_for_insurer_gate': 'Awaiting Decision',
+    'status_appeal_node': 'Appeal Analysis',
+    'human_appeal_review_gate': 'Appeal Review',
+    'appeal_submission_node': 'Appeal Sent',
+    'cost_node': 'Cost Estimate',
+    'cost_estimator_node': 'Cost Estimate',
+    'human_cost_review_gate': 'Cost Review',
+    'COMPLETED': 'Completed',
     'end_node': 'Completed'
   };
-  return map[stage] || stage.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  return map[stage] || stage.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 }
 
 export function getProcedureStandardFee(procedureId?: string | null): number {
   if (!procedureId) return 550;
   return PROCEDURE_MAP[procedureId]?.standardFee || 550;
+}
+
+const REQUIREMENT_LABELS: Record<string, string> = {
+  'REQ-MRI-KNEE-01': 'Confirmed Knee Diagnosis',
+  'REQ-MRI-KNEE-02': 'Conservative Treatment',
+  'REQ-MRI-KNEE-03': 'Weight-Bearing X-Ray',
+  'REQ-MRI-SPINE-01': 'Neurological Red Flags',
+  'REQ-MRI-SPINE-02': 'Conservative Treatment',
+  'REQ-CT-CHEST-01': 'Clinical Indications',
+  'REQ-CT-CHEST-02': 'Prior Chest Imaging',
+  'REQ-TKA-01': 'Radiographic Severity',
+  'REQ-TKA-02': 'Persistent Symptoms',
+  'REQ-TKA-03': 'Prior Joint Injections',
+  'REQ-PT-01': 'Physician Prescription',
+  'REQ-PT-02': 'Functional Deficit',
+};
+
+/**
+ * Formats generic numbered policy requirement IDs (e.g., `REQ-MRI-KNEE-03`,
+ * `PAYER_007-PROC_002-R01`) into clear, clinically meaningful requirement titles.
+ */
+export function formatRequirementLabel(requirementId?: string | null, description?: string | null): string {
+  const key = (requirementId || '').trim().toUpperCase();
+  if (key && REQUIREMENT_LABELS[key]) {
+    return REQUIREMENT_LABELS[key];
+  }
+
+  const desc = (description || '').toLowerCase();
+  if (desc) {
+    if (desc.includes('cauda equina') || desc.includes('spinal cord') || desc.includes('red flag')) {
+      return 'Neurological Red Flags';
+    }
+    if (desc.includes('radiculopathy') || desc.includes('nerve root')) {
+      return 'Radiculopathy Exam Findings';
+    }
+    if (desc.includes('weight-bearing') && (desc.includes('x-ray') || desc.includes('xray') || desc.includes('radiograph'))) {
+      return 'Weight-Bearing X-Ray';
+    }
+    if (desc.includes('chest') && (desc.includes('x-ray') || desc.includes('xray') || desc.includes('radiograph'))) {
+      return 'Prior Chest X-Ray';
+    }
+    if (desc.includes('x-ray') || desc.includes('xray') || desc.includes('radiograph') || desc.includes('multi-view')) {
+      return 'Prior X-Ray Imaging';
+    }
+    if (desc.includes('ct scan') || desc.includes('prior imaging')) {
+      return 'Prior Imaging';
+    }
+    if (desc.includes('conservative') || desc.includes('physical therapy') || desc.includes('nsaid')) {
+      return 'Conservative Treatment';
+    }
+    if (desc.includes('injection') || desc.includes('corticosteroid') || desc.includes('steroid')) {
+      return 'Prior Joint Injections';
+    }
+    if (desc.includes('prescription') || desc.includes('referring provider') || desc.includes('referring physician')) {
+      return 'Physician Prescription';
+    }
+    if (desc.includes('functional deficit') || desc.includes('daily activities')) {
+      return 'Functional Deficit';
+    }
+    if (desc.includes('kellgren') || desc.includes('bone-on-bone') || desc.includes('osteoarthritis') || desc.includes('severity')) {
+      return 'Radiographic Severity';
+    }
+    if (desc.includes('confirmed diagnosis') || desc.includes('internal derangement') || desc.includes('meniscal') || desc.includes('acl')) {
+      return 'Confirmed Diagnosis';
+    }
+    if (desc.includes('hemoptysis') || desc.includes('pulmonary') || desc.includes('nodule') || desc.includes('indication')) {
+      return 'Clinical Indications';
+    }
+    if (desc.includes('pain') || desc.includes('instability') || desc.includes('locking') || desc.includes('symptom')) {
+      return 'Persistent Symptoms';
+    }
+  }
+
+  return requirementId ? requirementId.replace(/_/g, ' ') : 'Policy Requirement';
 }

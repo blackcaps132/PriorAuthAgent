@@ -1,5 +1,5 @@
 import { cn } from './Layout';
-import { CheckCircle2, Clock, AlertTriangle, XCircle, Activity, Sparkles, User } from 'lucide-react';
+import { CheckCircle2, Clock, AlertTriangle, XCircle, Activity, User } from 'lucide-react';
 
 interface StatusBadgeProps {
   status: string;
@@ -20,6 +20,7 @@ export function StatusBadge({ status, size = 'md', className, showDot }: StatusB
     case 'COMPLETED':
     case 'APPROVED':
     case 'MET':
+    case 'EVIDENCE_VERIFIED':
       // Healthcare Token: Emerald green with subtle glow
       colorClasses = 'bg-emerald-50 text-emerald-800 border-emerald-300/80 shadow-[0_0_10px_rgba(16,185,129,0.20)] font-semibold';
       Icon = CheckCircle2;
@@ -31,9 +32,14 @@ export function StatusBadge({ status, size = 'md', className, showDot }: StatusB
     case 'ACTION_REQUIRED':
     case 'INCOMPLETE':
     case 'HUMAN_REVIEW':
+    case 'PACKET_HUMAN_REVIEW':
+    case 'APPEAL_HUMAN_REVIEW':
+    case 'COST_ESTIMATION':
+    case 'COST_HUMAN_REVIEW':
+    case 'INTAKE_CONFLICT':
     case 'EDITED':
     case 'UNCLEAR':
-      // Healthcare Token: Warm amber with pulse indicator for human gates
+      // Healthcare Token: Warm amber with pulse indicator for human review items
       colorClasses = 'bg-amber-50 text-amber-900 border-amber-300 font-semibold ring-1 ring-amber-400/25';
       Icon = AlertTriangle;
       isHumanGate = true;
@@ -48,19 +54,32 @@ export function StatusBadge({ status, size = 'md', className, showDot }: StatusB
       Icon = XCircle;
       break;
 
+    case 'SUBMITTED':
+    case 'APPEAL_SUBMITTED':
+    case 'BENEFITS_SYNCED':
+    case 'ESTIMATE_READY':
+    case 'DRAFT_READY':
+      colorClasses = 'bg-blue-50 text-blue-700 border-blue-200 font-semibold';
+      Icon = CheckCircle2;
+      break;
+
     case 'AI_AUTONOMOUS':
     case 'AI_AGENT':
     case 'AUTO':
     case 'PROCESSING':
-    case 'SUBMITTED':
-    case 'APPEAL_SUBMITTED':
-      // Healthcare Token: AI Autonomous indigo / violet styling
-      colorClasses = 'bg-violet-50 text-violet-800 border-violet-200 ring-1 ring-violet-400/20 font-semibold shadow-2xs';
-      Icon = Sparkles;
+      colorClasses = 'bg-blue-50 text-blue-700 border-blue-200 font-medium';
+      Icon = Clock;
+      break;
+
+    case 'POLICY_NOT_FOUND':
+    case 'POLICY_UNCERTAIN':
+      colorClasses = 'bg-slate-100 text-slate-700 border-slate-300 font-medium';
+      Icon = Clock;
       break;
 
     case 'PENDING':
     case 'CREATED':
+    case 'INTAKE_COMPLETED':
     case 'IN_PROGRESS':
     case 'WAITING_FOR_INSURER':
     default:
@@ -69,18 +88,47 @@ export function StatusBadge({ status, size = 'md', className, showDot }: StatusB
       break;
   }
 
-  // Override labels for clarity
-  if (normalizedStatus === 'INCOMPLETE' || normalizedStatus === 'WAITING_FOR_EVIDENCE') {
-    label = 'Action Required';
-  } else if (normalizedStatus === 'REVIEW_REQUIRED' || normalizedStatus === 'WAITING_FOR_HUMAN') {
-    label = 'Review Required';
-  } else if (normalizedStatus === 'EDITED') {
-    label = 'Edited';
-  } else if (normalizedStatus === 'APPEAL_SUBMITTED') {
-    label = 'Appeal Transmitted';
-  } else if (normalizedStatus === 'WAITING_FOR_INSURER') {
-    label = 'Awaiting Insurer';
-  }
+  const labelMap: Record<string, string> = {
+    COMPLETED: 'Completed',
+    APPROVED: 'Approved',
+    DENIED: 'Denied',
+    MET: 'Met',
+    MISSING: 'Missing',
+    UNCLEAR: 'Unclear',
+    FAILED: 'Failed',
+    ERROR: 'Error',
+    CREATED: 'New',
+    PENDING: 'Pending',
+    IN_PROGRESS: 'In Progress',
+    PROCESSING: 'Processing',
+    SUBMITTED: 'Submitted',
+    APPEAL_SUBMITTED: 'Appeal Sent',
+    WAITING_FOR_INSURER: 'Awaiting Decision',
+    INCOMPLETE: 'Needs Docs',
+    WAITING_FOR_EVIDENCE: 'Needs Docs',
+    REVIEW_REQUIRED: 'Needs Review',
+    WAITING_FOR_HUMAN: 'Needs Review',
+    PACKET_HUMAN_REVIEW: 'Draft Review',
+    APPEAL_HUMAN_REVIEW: 'Appeal Review',
+    COST_ESTIMATION: 'Cost Review',
+    COST_HUMAN_REVIEW: 'Cost Review',
+    EVIDENCE_VERIFIED: 'Evidence Met',
+    POLICY_NOT_FOUND: 'No Policy Needed',
+    POLICY_UNCERTAIN: 'Policy Unclear',
+    BENEFITS_SYNCED: 'Benefits Ready',
+    ESTIMATE_READY: 'Estimate Ready',
+    DRAFT_READY: 'Draft Ready',
+    INTAKE_COMPLETED: 'Intake Ready',
+    INTAKE_CONFLICT: 'Intake Conflict',
+    EDITED: 'Edited',
+  };
+
+  label =
+    labelMap[normalizedStatus] ||
+    (status || 'Unknown')
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   const sizeClasses = {
     sm: 'text-xs px-2 py-0.5 gap-1',
@@ -122,15 +170,24 @@ export function ActorBadge({ actor, className }: { actor: string; className?: st
                 norm.includes('ai') ||
                 norm.includes('bot');
 
+  const actorMap: Record<string, string> = {
+    'user-001': 'Reviewer',
+    'hospitalstaff': 'Clinical Staff',
+    'packetreviewer': 'Reviewer',
+    'appealreviewer': 'Reviewer',
+    'system': 'System',
+  };
+  const displayActor = actorMap[norm] || actor.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
   if (isBot) {
     return (
       <span className={cn(
         "inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-md",
-        "bg-violet-50 text-violet-800 border border-violet-200 ring-1 ring-violet-400/20 shadow-2xs",
+        "bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs",
         className
       )}>
-        <Sparkles size={12} className="text-violet-600 shrink-0" />
-        <span className="font-mono">{actor.replace(/_/g, ' ')}</span>
+        <Activity size={12} className="text-slate-500 shrink-0" />
+        <span>{displayActor}</span>
       </span>
     );
   }
@@ -142,7 +199,7 @@ export function ActorBadge({ actor, className }: { actor: string; className?: st
       className
     )}>
       <User size={12} className="text-emerald-600 shrink-0" />
-      <span>{actor.replace(/_/g, ' ')}</span>
+      <span>{displayActor}</span>
     </span>
   );
 }

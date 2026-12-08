@@ -93,6 +93,7 @@ export interface EvidenceAssessment {
   status: string;
   evidence: {
     evidence_id: string;
+    document_id?: string;
     source_document_id: string;
     source_type: string;
     quote: string;

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import apiClient from '../api/client';
 import { 
   Search, X, FileText, User, CornerDownLeft, 
-  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Activity, Settings, Home, Stethoscope, Users, BookOpen, BarChart3
+  Layers, CheckSquare, Send, ShieldAlert, CheckCheck, Home, Stethoscope, Users, BookOpen, BarChart3
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { 
@@ -87,17 +87,17 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-pending',
       type: 'ACTION' as const,
-      title: 'Pending Review Gate',
-      subtitle: 'Review and resolve paused clinical review gates',
+      title: 'Cases — Needs Review',
+      subtitle: 'Review and complete pending clinical actions',
       badge: 'Action Required',
       icon: CheckSquare,
-      onSelect: () => { onClose(); navigate('/pending-review'); }
+      onSelect: () => { onClose(); navigate('/cases?view=review'); }
     },
     {
       id: 'nav-cases',
       type: 'ACTION' as const,
-      title: 'All Prior Auth Cases',
-      subtitle: 'View and filter active prior authorization worklist',
+      title: 'All Cases',
+      subtitle: 'View and filter all prior authorization cases',
       badge: 'Workqueue',
       icon: Layers,
       onSelect: () => { onClose(); navigate('/cases'); }
@@ -105,8 +105,8 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-patients',
       type: 'ACTION' as const,
-      title: 'Patients 360 Directory',
-      subtitle: 'Longitudinal clinical histories, step-therapy timelines, and patient charts',
+      title: 'Patients',
+      subtitle: 'Patient histories, timelines, and documents',
       badge: 'Directory',
       icon: Users,
       onSelect: () => { onClose(); navigate('/patients'); }
@@ -114,8 +114,8 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-policies',
       type: 'ACTION' as const,
-      title: 'Payer Rules & Policy Explorer',
-      subtitle: 'Clinical coverage guidelines, pre-submission criteria, and CPT rules',
+      title: 'Policies',
+      subtitle: 'Coverage guidelines and CPT rules by payer',
       badge: 'Guidelines',
       icon: BookOpen,
       onSelect: () => { onClose(); navigate('/policies'); }
@@ -123,8 +123,8 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-analytics',
       type: 'ACTION' as const,
-      title: 'Performance & Operational Analytics',
-      subtitle: 'STP rates, turnaround time benchmarks, payer matrix, and denial causes',
+      title: 'Analytics',
+      subtitle: 'Turnaround benchmarks, payer performance, and denials',
       badge: 'Analytics',
       icon: BarChart3,
       onSelect: () => { onClose(); navigate('/analytics'); }
@@ -132,56 +132,38 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-submissions',
       type: 'ACTION' as const,
-      title: 'Submissions & Payer Decisions',
-      subtitle: 'Monitor transmitted EDI packets and insurer replies',
+      title: 'Cases — Submitted',
+      subtitle: 'Monitor sent requests and payer decisions',
       badge: 'Payer Responses',
       icon: Send,
-      onSelect: () => { onClose(); navigate('/submissions'); }
+      onSelect: () => { onClose(); navigate('/cases?view=submitted'); }
     },
     {
       id: 'nav-appeals',
       type: 'ACTION' as const,
-      title: 'Appeals Management',
-      subtitle: 'Draft and track reconsideration requests for denied cases',
-      badge: 'Denial Review',
+      title: 'Cases — Appeals',
+      subtitle: 'Review denied cases and reconsideration letters',
+      badge: 'Appeals',
       icon: ShieldAlert,
-      onSelect: () => { onClose(); navigate('/appeals'); }
+      onSelect: () => { onClose(); navigate('/cases?view=appeals'); }
     },
     {
       id: 'nav-completed',
       type: 'ACTION' as const,
-      title: 'Completed Cases',
-      subtitle: 'Review approved prior authorizations and cost notices',
+      title: 'Cases — Completed',
+      subtitle: 'Approved authorizations and sent cost notices',
       badge: 'Finalized',
       icon: CheckCheck,
-      onSelect: () => { onClose(); navigate('/completed'); }
-    },
-    {
-      id: 'nav-audit',
-      type: 'ACTION' as const,
-      title: 'Audit & Compliance Log',
-      subtitle: 'Inspect immutable HIPAA audit events and telemetry',
-      badge: 'Compliance',
-      icon: Activity,
-      onSelect: () => { onClose(); navigate('/audit'); }
+      onSelect: () => { onClose(); navigate('/cases?view=completed'); }
     },
     {
       id: 'nav-dashboard',
       type: 'ACTION' as const,
-      title: 'Prior Auth Overview Dashboard',
-      subtitle: 'Executive KPIs, stage breakdown, and approval status',
+      title: 'Dashboard',
+      subtitle: 'Overview metrics and recent activity',
       badge: 'Overview',
       icon: Home,
       onSelect: () => { onClose(); navigate('/'); }
-    },
-    {
-      id: 'nav-settings',
-      type: 'ACTION' as const,
-      title: 'System Settings',
-      subtitle: 'Manage LLM models, test data, and system preferences',
-      badge: 'Configuration',
-      icon: Settings,
-      onSelect: () => { onClose(); navigate('/settings'); }
     },
   ], [navigate, onClose]);
 

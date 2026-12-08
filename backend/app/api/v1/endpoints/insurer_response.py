@@ -65,15 +65,15 @@ def _process(case_id: str, payload: ProcessEmailRequest, db: Session, request_id
                 request_id=request_id
             )
     
-    # 1. Idempotency Check
+    # 1. Idempotency Check (allow re-parsing if the previous attempt ended as UNRECOGNIZED)
     existing_decision = db.query(InsurerDecision).filter(InsurerDecision.email_message_id == msg_id).first()
-    if existing_decision:
+    if existing_decision and existing_decision.decision_status != "UNRECOGNIZED":
         _log_audit(db, case_id, "INSURER_EMAIL_DUPLICATE", "System", f"Message ID {msg_id} already processed.")
         db.commit()
         return StandardResponse(
             success=True,
             message="Email already processed",
-            data={"status": existing_decision.decision_status, "id": existing_decision.id},
+            data={"status": "ALREADY_PROCESSED", "decision": existing_decision.decision_status, "id": existing_decision.id},
             request_id=request_id
         )
     
@@ -140,24 +140,37 @@ def _process(case_id: str, payload: ProcessEmailRequest, db: Session, request_id
     else:
         _log_audit(db, case_id, "INSURER_MORE_INFORMATION_REQUIRED", "System", f"Code: {parsed.get('denial_code')}")
 
-    # Store in DB
-    decision_record = InsurerDecision(
-        case_id=case_id,
-        submission_id=sub.id if sub else None,
-        email_message_id=msg_id,
-        payer_id=parsed.get("payer_id") or (expected_payer or "UNKNOWN"),
-        procedure_id=parsed.get("procedure_id") or (expected_proc or "UNKNOWN"),
-        decision_status=status,
-        authorization_number=parsed.get("authorization_number"),
-        denial_code=parsed.get("denial_code"),
-        denial_reason=parsed.get("denial_reason"),
-        decision_date=parsed.get("decision_date") or now_iso,
-        raw_subject=subject,
-        received_at=now_iso,
-        processed_at=now_iso,
-        processing_error=error_str
-    )
-    db.add(decision_record)
+    # Store or update previous UNRECOGNIZED record in DB
+    if existing_decision and existing_decision.decision_status == "UNRECOGNIZED":
+        existing_decision.submission_id = sub.id if sub else existing_decision.submission_id
+        existing_decision.payer_id = parsed.get("payer_id") or (expected_payer or "UNKNOWN")
+        existing_decision.procedure_id = parsed.get("procedure_id") or (expected_proc or "UNKNOWN")
+        existing_decision.decision_status = status
+        existing_decision.authorization_number = parsed.get("authorization_number")
+        existing_decision.denial_code = parsed.get("denial_code")
+        existing_decision.denial_reason = parsed.get("denial_reason")
+        existing_decision.decision_date = parsed.get("decision_date") or now_iso
+        existing_decision.raw_subject = subject
+        existing_decision.processed_at = now_iso
+        existing_decision.processing_error = error_str
+    else:
+        decision_record = InsurerDecision(
+            case_id=case_id,
+            submission_id=sub.id if sub else None,
+            email_message_id=msg_id,
+            payer_id=parsed.get("payer_id") or (expected_payer or "UNKNOWN"),
+            procedure_id=parsed.get("procedure_id") or (expected_proc or "UNKNOWN"),
+            decision_status=status,
+            authorization_number=parsed.get("authorization_number"),
+            denial_code=parsed.get("denial_code"),
+            denial_reason=parsed.get("denial_reason"),
+            decision_date=parsed.get("decision_date") or now_iso,
+            raw_subject=subject,
+            received_at=now_iso,
+            processed_at=now_iso,
+            processing_error=error_str
+        )
+        db.add(decision_record)
     if c and status in ["APPROVED", "DENIED"]:
         from app.models.enums import CaseStatus
         c.status = CaseStatus.APPROVED if status == "APPROVED" else CaseStatus.DENIED
@@ -268,7 +281,7 @@ def trigger_inbox_check(
     from app.services.email_listener import check_inbox_for_payer_replies
     processed = 0
     try:
-        processed = check_inbox_for_payer_replies()
+        processed = check_inbox_for_payer_replies(target_case_id=case_id)
     except Exception as e:
         logger.warning(f"Manual inbox check warning: {e}")
 

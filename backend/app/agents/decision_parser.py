@@ -1,3 +1,4 @@
+import difflib
 import re
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
@@ -13,11 +14,16 @@ class DecisionParser:
         """Extracts only the new reply message, stripping quoted email thread history."""
         if not text:
             return ""
+        raw_lines = text.splitlines()
         lines = []
-        for line in text.splitlines():
-            # Stop if hitting email quotation header or divider
+        for idx, line in enumerate(raw_lines):
+            # Stop if hitting email quotation header (including Gmail multi-line "On ... \n <addr> wrote:")
             if re.match(r"^\s*(?:On\s+.+wrote:|--+\s*Original Message\s*--+|From:\s*.+|Sent:\s*.+|_{4,}|-{4,})", line, re.IGNORECASE):
                 break
+            if re.match(r"^\s*On\s+.+", line, re.IGNORECASE):
+                lookahead = " ".join(raw_lines[idx:idx + 3])
+                if re.search(r"\bwrote:\s*$", lookahead, re.IGNORECASE) or "wrote:" in lookahead.lower():
+                    break
             # Skip lines starting with quote mark '>'
             if line.strip().startswith(">"):
                 continue
@@ -109,6 +115,20 @@ class DecisionParser:
                             result["decision"] = "DENIED"
                         break
 
+        # --- Fuzzy typo fallback on clean reply body (e.g. "aprroved", "denid") ---
+        if not result["decision"] and clean_body:
+            words = re.findall(r"[a-zA-Z]{5,15}", clean_body.lower())
+            has_negation = bool(re.search(r"\b(not|no|never|cannot|disapprove|disapproved)\b", clean_body, re.IGNORECASE))
+            approve_vocab = ("approved", "approve", "approval", "authorized", "authorised", "granted")
+            deny_vocab = ("denied", "denial", "rejected", "reject", "disapproved")
+            for w in words:
+                if difflib.get_close_matches(w, deny_vocab, n=1, cutoff=0.80):
+                    result["decision"] = "DENIED"
+                    break
+                if not has_negation and difflib.get_close_matches(w, approve_vocab, n=1, cutoff=0.78):
+                    result["decision"] = "APPROVED"
+                    break
+
         # Normalize decision
         if result["decision"]:
             result["decision"] = re.sub(r"[\s-]+", "_", result["decision"].strip()).upper()
@@ -145,10 +165,10 @@ class DecisionParser:
 
             if not result["denial_reason"]:
                 reason_pattern = re.compile(
-                    r"(?:DENIAL[\s_-]*REASON|REASON|ADDITIONAL\s+REQUIREMENT(?:S)?(?:\s+NEEDED)?|REQUIREMENT)[:\s-]+(.*?)(?=(?:\n\s*\n|\n\s*(?:Sincerely|Regards|Best regards|With regards|Thank you|Thanks|Yours truly|Medical Review|Provider Services|Clinical Review)\b|\n\s*(?:>|--+|___+|On\s+.+wrote:|From:|Sent:)\b|\n\s*(?:Case[\s_-]*ID|Decision|Code|Auth|Procedure)[:\s-]|\Z))",
+                    r"(?:DENIAL[\s_-]*REASON|REASON|ADDITIONAL\s+REQUIREMENT(?:S)?(?:\s+NEEDED)?)[:\s-]+(.*?)(?=(?:\n\s*\n|\n\s*(?:Sincerely|Regards|Best regards|With regards|Thank you|Thanks|Yours truly|Medical Review|Provider Services|Clinical Review)\b|\n\s*(?:>|--+|___+|On\s+.+wrote:|From:|Sent:)\b|\n\s*(?:Case[\s_-]*ID|Decision|Code|Auth|Procedure)[:\s-]|\Z))",
                     re.IGNORECASE | re.DOTALL
                 )
-                for target in [clean_body, body]:
+                for target in [clean_body]:
                     reason_match = reason_pattern.search(target)
                     if reason_match:
                         raw_reason = reason_match.group(1).strip()
@@ -161,11 +181,13 @@ class DecisionParser:
                     lines = [ln.strip() for ln in clean_body.splitlines() if ln.strip()]
                     meaningful = [
                         ln for ln in lines
-                        if any(k in ln.lower() for k in ("additional", "require", "missing", "submit", "provide", "denied because"))
+                        if any(k in ln.lower() for k in ("denied", "rejected", "additional", "require", "missing", "submit", "provide", "download", "re share", "reshare"))
                         and not any(k in ln.lower() for k in ("dear", "sincerely", "regards", "subject:", "from:"))
                     ]
                     if meaningful:
                         result["denial_reason"] = re.sub(r"\s+", " ", " ".join(meaningful)).strip()
+                    elif clean_body and clean_body != body:
+                        result["denial_reason"] = re.sub(r"\s+", " ", clean_body).strip()[:300]
                     else:
                         result["denial_reason"] = "Additional clinical documentation required by insurer."
 

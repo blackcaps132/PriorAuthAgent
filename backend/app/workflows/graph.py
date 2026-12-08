@@ -44,6 +44,10 @@ def route_after_evidence(state: PriorAuthGraphState) -> str:
     status = state.get("evidence_status")
     if status == "FAILED":
         return END
+    if status == "COMPLETE":
+        if _is_appeal_in_progress(state):
+            return "status_appeal_node"
+        return "packet_node"
     return "human_evidence_gate"
 
 def route_after_packet_review(state: PriorAuthGraphState) -> str:

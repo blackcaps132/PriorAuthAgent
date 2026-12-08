@@ -5,10 +5,11 @@ import type { CaseSummary } from '../types/domain';
 import {
   BarChart3, TrendingUp, Clock, ShieldAlert,
   Filter, RefreshCw, Printer, Download, AlertTriangle,
-  Layers, DollarSign, Activity, Zap, Sparkles, Building,
+  Layers, DollarSign, Activity, Zap, Building,
   Stethoscope, ShieldCheck, Info
 } from 'lucide-react';
 import { CardSkeleton, Skeleton } from '../components/Skeleton';
+import { StickyPageHeader } from '../components/StickyPageHeader';
 import {
   PAYER_MAP, PROCEDURE_MAP, formatPayerLabel,
   getProcedureStandardFee
@@ -31,6 +32,14 @@ interface DenialReasonDetail {
   count: number;
   percentage: number;
   mitigation: string;
+}
+
+interface DenialLlmSummary {
+  has_denials: boolean;
+  count: number;
+  summary: string | null;
+  key_themes: string[];
+  recommended_action: string | null;
 }
 
 function InfoTooltip({
@@ -77,6 +86,11 @@ export default function Analytics() {
   const [dateRange, setDateRange] = useState<'ALL' | '7D' | '30D' | '90D'>('ALL');
   const [selectedPayer, setSelectedPayer] = useState<string>('ALL');
   const [selectedProcedure, setSelectedProcedure] = useState<string>('ALL');
+  const [activeSection, setActiveSection] = useState<'funnel' | 'payers' | 'financial'>('funnel');
+  const [denialSummaryState, setDenialSummaryState] = useState<{
+    key: string;
+    data: DenialLlmSummary | null;
+  }>({ key: '', data: null });
 
   const fetchData = async () => {
     try {
@@ -692,6 +706,40 @@ export default function Analytics() {
       .sort((a, b) => b.count - a.count);
   }, [filteredCases]);
 
+  const deniedCaseIds = useMemo(
+    () =>
+      filteredCases
+        .filter((c) => Boolean(c.insurer?.denial_code || c.insurer?.previous_denial_code || c.insurer?.decision === 'DENIED' || c.status === 'DENIED'))
+        .map((c) => c.case_id),
+    [filteredCases]
+  );
+  const deniedKey = deniedCaseIds.join(',');
+
+  useEffect(() => {
+    if (!deniedKey) return;
+    let cancelled = false;
+    const ids = deniedKey.split(',').filter(Boolean);
+    apiClient
+      .post<DenialLlmSummary>('/cases/analytics/denial-summary', { case_ids: ids })
+      .then((res) => {
+        if (!cancelled) {
+          setDenialSummaryState({ key: deniedKey, data: res.data });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDenialSummaryState({ key: deniedKey, data: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deniedKey]);
+
+  const hasActiveDenials = deniedCaseIds.length > 0;
+  const denialSummary = hasActiveDenials && denialSummaryState.key === deniedKey ? denialSummaryState.data : null;
+  const denialSummaryLoading = hasActiveDenials && denialSummaryState.key !== deniedKey;
+
   // -------------------------------------------------------------
   // 5. Financial Value Realized & Patient Savings Analysis
   // -------------------------------------------------------------
@@ -1012,21 +1060,14 @@ export default function Analytics() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Skeleton className="h-8 w-80" />
-            <Skeleton className="h-4 w-96 mt-2" />
+      <div>
+        <StickyPageHeader title="Analytics" subtitle="Operational performance, payer metrics, and financial value." />
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 py-6 space-y-6">
+          <CardSkeleton count={4} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Skeleton className="h-80 w-full rounded-xl" />
+            <Skeleton className="h-80 w-full rounded-xl" />
           </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-10 w-28" />
-            <Skeleton className="h-10 w-28" />
-          </div>
-        </div>
-        <CardSkeleton count={4} />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Skeleton className="h-80 w-full rounded-xl" />
-          <Skeleton className="h-80 w-full rounded-xl" />
         </div>
       </div>
     );
@@ -1034,7 +1075,7 @@ export default function Analytics() {
 
   if (error) {
     return (
-      <div className="p-8 text-center bg-rose-50 border border-rose-200 rounded-xl max-w-2xl mx-auto space-y-4">
+      <div className="max-w-2xl mx-auto mt-8 p-8 text-center bg-rose-50 border border-rose-200 rounded-xl space-y-4">
         <AlertTriangle className="text-rose-600 mx-auto" size={36} />
         <h2 className="text-lg font-bold text-rose-900">Analytics Telemetry Error</h2>
         <p className="text-sm text-rose-700">{error}</p>
@@ -1049,61 +1090,49 @@ export default function Analytics() {
   }
 
   return (
-    <div className="space-y-7 pb-12 printable-document">
-      {/* -------------------------------------------------------------
-          Header & Toolbar
-      -------------------------------------------------------------- */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md">
-              <BarChart3 size={22} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                Prior Auth Performance & Operational Analytics
-                <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 tracking-wide border border-blue-200">
-                  Live Telemetry
-                </span>
-              </h1>
-              <p className="text-sm text-slate-500 mt-0.5">
-                Real-time visibility into AI straight-through automation, payer adjudication friction, denial root causes, and turnaround benchmarks.
-              </p>
-            </div>
+    <div className="pb-12 printable-document">
+      <StickyPageHeader
+        title="Analytics"
+        subtitle="Turnaround benchmarks, payer friction, denial causes, and financial value."
+        icon={
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-xs">
+            <BarChart3 size={16} />
           </div>
-        </div>
+        }
+        actions={
+          <>
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition disabled:opacity-50 cursor-pointer"
+              title="Refresh analytics data"
+            >
+              <RefreshCw size={13} className={cn(isRefreshing && "animate-spin text-blue-600")} />
+              <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
 
-        {/* Global Action Buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap no-print">
-          <button
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition disabled:opacity-50"
-            title="Refresh analytics data"
-          >
-            <RefreshCw size={14} className={cn(isRefreshing && "animate-spin text-blue-600")} />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
+            <button
+              onClick={exportExcel}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition cursor-pointer"
+              title="Export Excel workbook (.xlsx)"
+            >
+              <Download size={13} className="text-slate-500" />
+              <span>Export Excel</span>
+            </button>
 
-          <button
-            onClick={exportExcel}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition"
-            title="Export Excel workbook (.xlsx)"
-          >
-            <Download size={14} className="text-slate-500" />
-            <span>Export Excel</span>
-          </button>
+            <button
+              onClick={printReport}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-xs transition cursor-pointer"
+              title="Print or save PDF report"
+            >
+              <Printer size={13} />
+              <span>Print</span>
+            </button>
+          </>
+        }
+      />
 
-          <button
-            onClick={printReport}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm transition"
-            title="Print or save PDF report"
-          >
-            <Printer size={14} />
-            <span>Print Report</span>
-          </button>
-        </div>
-      </div>
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 py-6 space-y-6">
 
       {/* -------------------------------------------------------------
           Filter Bar
@@ -1203,7 +1232,7 @@ export default function Analytics() {
                   No cases recorded within the selected period ({dateRange === '7D' ? 'Last 7 Days' : dateRange === '30D' ? 'Last 30 Days' : dateRange})
                 </div>
                 <div className="text-xs text-amber-700 mt-0.5">
-                  The historical test cases in this database were created in October 2026. Switch the date range to "All Time" to view full operational analytics across all 90 cases.
+                  No cases match the active filter across {cases.length} total cases. Switch the date range to &quot;All Time&quot; to view all records.
                 </div>
               </div>
             </div>
@@ -1227,20 +1256,22 @@ export default function Analytics() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* STP Rate Card */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider leading-snug">
                 <span>Straight-Through Processing</span>
-                <InfoTooltip text="Percentage of submitted cases processed end-to-end without manual human edits, evidence uploads, or review interventions." />
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
+                <span className="inline-flex align-middle ml-1.5">
+                  <InfoTooltip text="Percentage of submitted cases processed end-to-end without manual human edits, evidence uploads, or review interventions." />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.stpRate != null ? `${kpis.stpRate.toFixed(1)}%` : '—'}
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-              <Zap size={20} />
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+              <Zap size={18} />
             </div>
           </div>
 
@@ -1259,20 +1290,22 @@ export default function Analytics() {
 
         {/* First-Pass Approval Rate Card */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider leading-snug">
                 <span>First-Pass Approval Rate</span>
-                <InfoTooltip text="Percentage of decided cases approved on initial submission without prior denials or appeals." />
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
+                <span className="inline-flex align-middle ml-1.5">
+                  <InfoTooltip text="Percentage of decided cases approved on initial submission without prior denials or appeals." />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.firstPassRate != null ? `${kpis.firstPassRate.toFixed(1)}%` : '—'}
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-              <ShieldCheck size={20} />
+            <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
+              <ShieldCheck size={18} />
             </div>
           </div>
 
@@ -1290,13 +1323,15 @@ export default function Analytics() {
 
         {/* Average Turnaround Time (TAT) Card */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider leading-snug">
                 <span>Average Turnaround (TAT)</span>
-                <InfoTooltip text="Average elapsed hours from case creation to final insurer decision." />
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
+                <span className="inline-flex align-middle ml-1.5">
+                  <InfoTooltip text="Average elapsed hours from case creation to final insurer decision." />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.avgTat != null ? (
                     <>
@@ -1309,8 +1344,8 @@ export default function Analytics() {
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
-              <Clock size={20} />
+            <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
+              <Clock size={18} />
             </div>
           </div>
 
@@ -1330,20 +1365,22 @@ export default function Analytics() {
 
         {/* Active Appeal Win Rate Card */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs relative flex flex-col justify-between">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider inline-flex items-center gap-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider leading-snug">
                 <span>Appeal Overturn Rate</span>
-                <InfoTooltip text="Percentage of appealed denials that were subsequently overturned and approved." />
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
+                <span className="inline-flex align-middle ml-1.5">
+                  <InfoTooltip align="right" text="Percentage of appealed denials that were subsequently overturned and approved." />
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
                   {kpis.appealWinRate != null ? `${kpis.appealWinRate.toFixed(1)}%` : '—'}
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
-              <TrendingUp size={20} />
+            <div className="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
+              <TrendingUp size={18} />
             </div>
           </div>
 
@@ -1360,9 +1397,33 @@ export default function Analytics() {
         </div>
       </div>
 
+      {/* Analytics Section Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2 no-print">
+        {[
+          { id: 'funnel', label: 'Throughput & Touchpoints' },
+          { id: 'payers', label: 'Payers & Denials' },
+          { id: 'financial', label: 'Financial Value' },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveSection(tab.id as any)}
+            className={cn(
+              'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+              activeSection === tab.id
+                ? 'bg-blue-600 text-white shadow-2xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* -------------------------------------------------------------
           Widget 2: Volume & Workflow Throughput Funnel
       -------------------------------------------------------------- */}
+      {activeSection === 'funnel' && (
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
@@ -1436,10 +1497,12 @@ export default function Analytics() {
           ))}
         </div>
       </div>
+      )}
 
       {/* -------------------------------------------------------------
           Widget 3 & 4 Split: Payer Adjudication Matrix & Top Denial Root Causes
       -------------------------------------------------------------- */}
+      {activeSection === 'payers' && (
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Payer Adjudication Matrix (2 Cols on Large) */}
         <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
@@ -1571,7 +1634,7 @@ export default function Analytics() {
                   Top Denial Root Causes
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Ranked clinical drivers behind insurer denials and recommended AI mitigations.
+                  Ranked clinical drivers behind insurer denials and recommended mitigations.
                 </p>
               </div>
             </div>
@@ -1588,6 +1651,29 @@ export default function Analytics() {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Compact LLM Summary (only shown when denials exist) */}
+                {denialSummaryLoading ? (
+                  <div className="bg-rose-50/50 border border-rose-200/70 rounded-lg p-3 text-xs text-slate-600 animate-pulse">
+                    Summarizing denial root causes...
+                  </div>
+                ) : denialSummary?.has_denials && denialSummary.summary ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2 text-xs">
+                    <p className="text-slate-800 leading-relaxed font-medium">{denialSummary.summary}</p>
+                    {denialSummary.key_themes && denialSummary.key_themes.length > 0 && (
+                      <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                        {denialSummary.key_themes.map((theme, i) => (
+                          <li key={i}>{theme}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {denialSummary.recommended_action && (
+                      <div className="pt-1 border-t border-slate-200/80 text-[11px] text-slate-700">
+                        <strong>Recommended Next Step:</strong> {denialSummary.recommended_action}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
                 {denialBreakdown.map((item, idx) => (
                   <div key={item.code} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
@@ -1618,8 +1704,8 @@ export default function Analytics() {
 
                     {/* Mitigation Note */}
                     <div className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-md border border-slate-100 flex items-start gap-1.5">
-                      <Sparkles size={13} className="text-blue-600 shrink-0 mt-0.5" />
-                      <span><strong className="text-slate-700">AI Mitigation:</strong> {item.mitigation}</span>
+                      <ShieldCheck size={13} className="text-blue-600 shrink-0 mt-0.5" />
+                      <span><strong className="text-slate-700">Mitigation:</strong> {item.mitigation}</span>
                     </div>
                   </div>
                 ))}
@@ -1628,19 +1714,23 @@ export default function Analytics() {
           </div>
 
           <div className="mt-5 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
-            <span>Overall Overturn Feasibility:</span>
-            {denialBreakdown.length > 0 ? (
-              <span className="font-semibold text-emerald-600">88.5% with Evidence Supplementation</span>
+            <span>Appeal Overturn Rate:</span>
+            {kpis.appealWinRate != null ? (
+              <span className="font-semibold text-emerald-600">
+                {kpis.appealWinRate.toFixed(1)}% ({kpis.wonAppealsCount} / {kpis.appealedCount})
+              </span>
             ) : (
-              <span className="font-semibold text-slate-400">N/A (No Denials)</span>
+              <span className="font-semibold text-slate-400">N/A</span>
             )}
           </div>
         </div>
       </div>
+      )}
 
       {/* -------------------------------------------------------------
           Widget 5: Financial Value Realized & Patient Savings Analysis
       -------------------------------------------------------------- */}
+      {activeSection === 'financial' && (
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
@@ -1649,11 +1739,11 @@ export default function Analytics() {
               Financial Value Realized & Patient Cost Protection
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Aggregated procedural values submitted vs patient out-of-pocket liabilities calculated by the Cost Estimation agent.
+              Contracted procedure values vs. estimated patient out-of-pocket responsibility.
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
-            Verified via Real-Time EDI 271 Benefits
+            Verified Benefit Rates
           </span>
         </div>
 
@@ -1768,18 +1858,20 @@ export default function Analytics() {
           </table>
         </div>
       </div>
+      )}
 
       {/* -------------------------------------------------------------
-          Widget 6: Operational Human Touchpoint Distribution
+          Widget 6: Operational Review Touchpoints
       -------------------------------------------------------------- */}
+      {activeSection === 'funnel' && (
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Activity className="text-blue-600" size={16} />
-            Human Gating Touchpoint Distribution
+            Review Touchpoint Distribution
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Where clinicians spend review time before straight-through submission.
+            Where clinicians spend review time before submission.
           </p>
         </div>
 
@@ -1811,6 +1903,8 @@ export default function Analytics() {
             </>
           )}
         </div>
+      </div>
+      )}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { getPatientProfile, getDocumentContent, DEFAULT_PATIENT_EMAIL, type Pati
 import { formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../../utils/clinicalLabels';
 import { StatusBadge } from '../../components/StatusBadge';
 import { CopyButton } from '../../components/CopyButton';
+import { StickyPageHeader } from '../../components/StickyPageHeader';
 import {
   ArrowLeft,
   Calendar,
@@ -179,26 +180,29 @@ Logged Timestamp: ${new Date().toISOString()}`
   const initials = `${patient.firstName[0] || ''}${patient.lastName[0] || ''}`;
 
   return (
-    <div className="space-y-6">
-      {/* Breadcrumb & Navigation */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-          <Link to="/patients" className="hover:text-blue-600 flex items-center gap-1 transition-colors">
-            <ArrowLeft size={14} />
-            <span>Patients Directory</span>
-          </Link>
-          <span>/</span>
-          <span className="text-slate-900 font-semibold">{patient.name}</span>
-        </div>
+    <div>
+      <StickyPageHeader
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Link to="/patients" className="text-xs font-medium text-slate-500 hover:text-blue-600 inline-flex items-center gap-1">
+              <ArrowLeft size={13} /> Patients
+            </Link>
+            <span className="text-slate-300 text-sm">/</span>
+            <span>{patient.name}</span>
+          </span>
+        }
+        actions={
+          <button
+            onClick={() => navigate(`/cases?new=1&patientId=${encodeURIComponent(patient.id)}`)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus size={14} />
+            <span>New Case</span>
+          </button>
+        }
+      />
 
-        <button
-          onClick={() => navigate(`/cases?search=${encodeURIComponent(patient.name)}`)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
-        >
-          <Plus size={14} />
-          <span>New Prior Auth Request</span>
-        </button>
-      </div>
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 py-6 space-y-6">
 
       {/* Patient Demographic & Insurance Header Card */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -339,20 +343,11 @@ Logged Timestamp: ${new Date().toISOString()}`
       {/* TAB CONTENT 1: Prior Authorization Requests */}
       {activeTab === 'CASES' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-800">Prior Authorization Requests for {patient.name}</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                All historical and active prior authorization submissions tracked in PriorAuth AI.
-              </p>
-            </div>
-            <button
-              onClick={() => navigate(`/cases?search=${encodeURIComponent(patient.name)}`)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors"
-            >
-              <Plus size={13} />
-              <span>Initiate Case</span>
-            </button>
+          <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Cases for {patient.name}
+            </h2>
+            <span className="text-xs text-slate-500">{cases.length} total</span>
           </div>
 
           {loading ? (
@@ -379,9 +374,8 @@ Logged Timestamp: ${new Date().toISOString()}`
                     <th className="py-3 px-4">Case ID</th>
                     <th className="py-3 px-4">Requested Procedure</th>
                     <th className="py-3 px-4">Payer</th>
-                    <th className="py-3 px-4">AI Stage</th>
+                    <th className="py-3 px-4">Stage</th>
                     <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Payer Decision</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
@@ -392,7 +386,6 @@ Logged Timestamp: ${new Date().toISOString()}`
                     const payerId = c.payer_id || c.request?.payer_id;
                     const stage = c.workflow?.current_stage || c.status;
                     const status = c.workflow?.status || c.status;
-                    const decision = c.insurer?.decision;
 
                     return (
                       <tr
@@ -409,13 +402,8 @@ Logged Timestamp: ${new Date().toISOString()}`
                           </div>
                         </td>
 
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">
-                            {formatProcedureLabel(procId)}
-                          </div>
-                          <div className="text-[11px] text-slate-400 font-mono">
-                            Code: {procId || 'PROC_001'}
-                          </div>
+                        <td className="py-3 px-4 font-semibold text-slate-900">
+                          {formatProcedureLabel(procId)}
                         </td>
 
                         <td className="py-3 px-4 font-medium text-slate-700">
@@ -428,20 +416,6 @@ Logged Timestamp: ${new Date().toISOString()}`
 
                         <td className="py-3 px-4">
                           <StatusBadge status={status} />
-                        </td>
-
-                        <td className="py-3 px-4">
-                          {decision === 'APPROVED' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 size={12} /> Approved
-                            </span>
-                          ) : decision === 'DENIED' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                              <AlertCircle size={12} /> Denied
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-medium">Pending</span>
-                          )}
                         </td>
 
                         <td className="py-3 px-4 text-right">
@@ -562,35 +536,28 @@ Logged Timestamp: ${new Date().toISOString()}`
         </div>
       )}
 
-      {/* TAB CONTENT 3: Clinical Document Locker */}
+      {/* TAB CONTENT 3: Clinical Document Locker (Compact Table) */}
       {activeTab === 'DOCUMENTS' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Clinical Document Locker</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Archived clinical notes, physical therapy records, and radiology reports associated with {patient.name}.
-              </p>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-900">Clinical Documents</h2>
+              <span className="text-xs text-slate-500">({documents.length})</span>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-slate-500">
-                {documents.length} Files On Record
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowUploadModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
-              >
-                <Upload size={13} />
-                <span>Upload Document</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+            >
+              <Upload size={13} />
+              <span>Upload Document</span>
+            </button>
           </div>
 
           {uploadSuccessMessage && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 flex items-center justify-between animate-in fade-in">
+            <div className="m-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-semibold text-emerald-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
                 <span>{uploadSuccessMessage}</span>
               </div>
               <button onClick={() => setUploadSuccessMessage(null)} className="text-emerald-600 hover:text-emerald-800">
@@ -601,63 +568,45 @@ Logged Timestamp: ${new Date().toISOString()}`
 
           {documents.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
-              No clinical attachments in patient locker.
+              No clinical documents on file.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {documents.map(doc => (
-                <div
-                  key={doc.id}
-                  onClick={() => setSelectedDoc(doc)}
-                  className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 hover:shadow-sm cursor-pointer transition-all flex flex-col justify-between gap-3 group"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                          <FileText size={16} />
-                        </div>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900 group-hover:text-blue-600 transition-colors break-all">
-                            {doc.filename}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{doc.docType}</div>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-mono text-slate-400 bg-white px-2 py-0.5 rounded border border-slate-200">
-                        {doc.date}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-100">
-                      {doc.summary}
-                    </p>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] text-slate-500">
-                    <div>
-                      {doc.requirementId && (
-                        <span className="font-mono text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
-                          {doc.requirementId}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="px-5 py-2.5">Document</th>
+                    <th className="px-4 py-2.5">Type</th>
+                    <th className="px-4 py-2.5">Date</th>
+                    <th className="px-4 py-2.5">Summary</th>
+                    <th className="px-5 py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {documents.map(doc => (
+                    <tr
+                      key={doc.id}
+                      onClick={() => setSelectedDoc(doc)}
+                      className="hover:bg-blue-50/30 cursor-pointer transition-colors group"
+                    >
+                      <td className="px-5 py-3 font-semibold text-slate-900 group-hover:text-blue-600 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-2">
+                          <FileText size={14} className="text-blue-600 shrink-0" />
+                          {doc.filename}
                         </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedDoc(doc);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white transition-colors"
-                      >
-                        <Eye size={13} />
-                        <span>View Document</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{doc.docType}</td>
+                      <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">{doc.date}</td>
+                      <td className="px-4 py-3 text-slate-600 max-w-md">{doc.summary}</td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:underline">
+                          <Eye size={13} /> View
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -937,6 +886,7 @@ Logged Timestamp: ${new Date().toISOString()}`
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

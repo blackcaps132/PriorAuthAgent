@@ -1,4 +1,5 @@
 import email
+import email.message
 from email.header import decode_header
 import imaplib
 import logging
@@ -71,9 +72,10 @@ def _extract_plain_text(msg: email.message.Message) -> str:
     return full_body
 
 
-def check_inbox_for_payer_replies() -> int:
+def check_inbox_for_payer_replies(target_case_id: Optional[str] = None) -> int:
     """
-    Connects to the IMAP mailbox, inspects unread emails for Case IDs,
+    Connects to the IMAP mailbox, inspects unread emails (and read replies matching
+    ``target_case_id`` during an explicit Check Inbox request) for Case IDs,
     parses insurer replies, updates case decisions, and advances workflows.
     Returns the number of processed replies.
     """
@@ -96,13 +98,30 @@ def check_inbox_for_payer_replies() -> int:
         mail.login(username, password)
         mail.select("INBOX")
 
-        # Search for unread emails
+        # Search for unread emails; during explicit per-case inbox check, also inspect
+        # read messages matching that Case ID in case Gmail marked a self-reply as \Seen.
+        msg_num_set = []
+        seen_ids = set()
+
         status, search_data = mail.search(None, "UNSEEN")
-        if status != "OK" or not search_data or not search_data[0]:
+        if status == "OK" and search_data and search_data[0]:
+            for num in search_data[0].split():
+                if num not in seen_ids:
+                    seen_ids.add(num)
+                    msg_num_set.append(num)
+
+        if target_case_id:
+            status2, subj_data = mail.search(None, f'(SUBJECT "{target_case_id}")')
+            if status2 == "OK" and subj_data and subj_data[0]:
+                for num in subj_data[0].split()[-10:]:
+                    if num not in seen_ids:
+                        seen_ids.add(num)
+                        msg_num_set.append(num)
+
+        if not msg_num_set:
             return 0
 
-        msg_nums = search_data[0].split()
-        for num in msg_nums:
+        for num in msg_num_set:
             try:
                 fetch_status, data = mail.fetch(num, "(RFC822)")
                 if fetch_status != "OK" or not data or not data[0]:
@@ -138,7 +157,11 @@ def check_inbox_for_payer_replies() -> int:
                     db_chk.close()
 
                 clean_sub = subject.strip()
-                is_reply = bool(re.match(r"^(re|fwd|reply):\s*", clean_sub, re.IGNORECASE))
+                is_reply = bool(
+                    re.match(r"^(re|fwd|reply):\s*", clean_sub, re.IGNORECASE) or
+                    msg.get("In-Reply-To") or
+                    msg.get("References")
+                )
                 if not is_reply and (
                     clean_sub.lower().startswith("prior authorization request -") or
                     clean_sub.lower().startswith("prior authorization appeal -")
@@ -176,7 +199,8 @@ def check_inbox_for_payer_replies() -> int:
                     request_id = f"imap-auto-{uuid.uuid4().hex[:8]}"
                     res = _process(case_id, req_payload, db, request_id)
                     logger.info(f"Automated reply processing for {case_id} result: {res.message}")
-                    processed_count += 1
+                    if res.success and (not res.data or res.data.get("status") not in ("ALREADY_PROCESSED", "UNRECOGNIZED")):
+                        processed_count += 1
 
                     # Mark email as read in IMAP mailbox
                     mail.store(num, "+FLAGS", "\\Seen")
