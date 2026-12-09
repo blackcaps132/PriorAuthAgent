@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import apiClient from '../api/client';
 import type { CaseSummary } from '../types/domain';
-import { FileText, Clock, ArrowRight, XCircle, CheckCheck } from 'lucide-react';
+import { FileText, Clock, ArrowRight, XCircle, CheckCheck, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { StatusBadge } from '../components/StatusBadge';
 import { Skeleton, CardSkeleton, TableSkeleton } from '../components/Skeleton';
 import { StickyPageHeader } from '../components/StickyPageHeader';
+import { NewCaseModal } from '../components/NewCaseModal';
+import { ToastNotification, type ToastMessage } from '../components/ConfirmDialog';
 import { formatPatientShort, formatPayerLabel, formatStageLabel } from '../utils/clinicalLabels';
 import { mapCaseSummary, getCaseOutcome, isPendingReviewCase, isCompletedCase } from '../utils/caseHelpers';
 
@@ -13,6 +15,8 @@ export default function Dashboard() {
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showNewCaseModal, setShowNewCaseModal] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -58,9 +62,17 @@ export default function Dashboard() {
         title="Dashboard"
         subtitle="Prior authorization overview."
         actions={
-          <Link to="/cases" className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs transition-colors shadow-xs inline-flex items-center gap-1.5">
-            View All Cases <ArrowRight size={14} />
-          </Link>
+          <>
+            <button
+              onClick={() => setShowNewCaseModal(true)}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs transition-colors shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={14} /> New Case
+            </button>
+            <Link to="/cases" className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3.5 py-1.5 rounded-lg font-semibold text-xs transition-colors shadow-xs inline-flex items-center gap-1.5">
+              View All Cases <ArrowRight size={14} />
+            </Link>
+          </>
         }
       />
 
@@ -186,6 +198,13 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <NewCaseModal
+        isOpen={showNewCaseModal}
+        onClose={() => setShowNewCaseModal(false)}
+        onError={(err) => setToast({ type: 'error', ...err })}
+      />
+      <ToastNotification toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

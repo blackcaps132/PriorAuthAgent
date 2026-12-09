@@ -120,10 +120,10 @@ def seed_database():
         # 3. 10 Curated Demo Patients (2 for each Procedure)
         
         # --- PROC_001 (MRI Knee) ---
-        # Patient 01 (Perfect)
-        pid = "PATIENT_01_KNEE_PERFECT"
+        # Patient 01
+        pid = "PATIENT_01"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="John", last_name="PerfectKnee", dob="1980-01-01"))
+            db.add(Patient(id=pid, first_name="John", last_name="Miller", dob="1980-01-01"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Internal derangement of right knee, suspected meniscal tear", start_date="2026-06-01"),
                 PatientHistory(patient_id=pid, record_type="TREATMENT", description="Physical therapy and NSAIDs", start_date="2026-06-01", duration="8 weeks", outcome="Failed to improve")
@@ -132,19 +132,19 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat01_xray_knee.pdf", doc_type=DocumentType.XRAY_REPORT, requirement_id="REQ-MRI-KNEE-03", uploaded_by="system", document_date="2026-08-01", body_part="Right Knee"))
             
         # Patient 02 (Missing X-Ray)
-        pid = "PATIENT_02_KNEE_MISSING"
+        pid = "PATIENT_02"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Jane", last_name="MissingKnee", dob="1985-05-05"))
+            db.add(Patient(id=pid, first_name="Jane", last_name="Parker", dob="1985-05-05"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Internal derangement of left knee, ACL tear", start_date="2026-07-01"),
                 PatientHistory(patient_id=pid, record_type="TREATMENT", description="Physical therapy", start_date="2026-07-01", duration="8 weeks", outcome="No improvement")
             ])
 
         # --- PROC_002 (MRI Lumbar Spine) ---
-        # Patient 03 (Perfect)
-        pid = "PATIENT_03_SPINE_PERFECT"
+        # Patient 03
+        pid = "PATIENT_03"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Robert", last_name="PerfectSpine", dob="1975-03-10"))
+            db.add(Patient(id=pid, first_name="Robert", last_name="Hayes", dob="1975-03-10"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Progressive neurologic deficit, cauda equina syndrome", start_date="2026-07-01"),
                 PatientHistory(patient_id=pid, record_type="TREATMENT", description="Physical therapy and pharmacological management", start_date="2026-07-01", duration="8 weeks", outcome="Failed")
@@ -153,18 +153,18 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat03_pt_notes.pdf", doc_type=DocumentType.CLINICAL_NOTE, requirement_id="REQ-MRI-SPINE-02", uploaded_by="system", document_date="2026-09-01"))
             
         # Patient 04 (Missing PT proof)
-        pid = "PATIENT_04_SPINE_MISSING"
+        pid = "PATIENT_04"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Mary", last_name="MissingSpine", dob="1982-11-20"))
+            db.add(Patient(id=pid, first_name="Mary", last_name="Bennett", dob="1982-11-20"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Progressive neurologic deficit in lumbar spine", start_date="2026-07-01")
             ])
 
         # --- PROC_003 (CT Chest) ---
-        # Patient 05 (Perfect)
-        pid = "PATIENT_05_CHEST_PERFECT"
+        # Patient 05
+        pid = "PATIENT_05"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="David", last_name="PerfectChest", dob="1965-08-15"))
+            db.add(Patient(id=pid, first_name="David", last_name="Brooks", dob="1965-08-15"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Unresolved pneumonia after 5 weeks of treatment", start_date="2026-08-01")
             ])
@@ -172,18 +172,18 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat05_chest_xray.pdf", doc_type=DocumentType.XRAY_REPORT, requirement_id="REQ-CT-CHEST-02", uploaded_by="system", document_date="2026-09-10"))
 
         # Patient 06 (Missing Prior X-Ray)
-        pid = "PATIENT_06_CHEST_MISSING"
+        pid = "PATIENT_06"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Susan", last_name="MissingChest", dob="1970-02-28"))
+            db.add(Patient(id=pid, first_name="Susan", last_name="Foster", dob="1970-02-28"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Solitary pulmonary nodule >8mm", start_date="2026-09-01")
             ])
 
         # --- PROC_004 (Knee Replacement) ---
-        # Patient 07 (Perfect)
-        pid = "PATIENT_07_SURGERY_PERFECT"
+        # Patient 07
+        pid = "PATIENT_07"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="James", last_name="PerfectSurgery", dob="1955-12-05"))
+            db.add(Patient(id=pid, first_name="James", last_name="Reed", dob="1955-12-05"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Severe osteoarthritis. Daily pain interfering with ADLs.", start_date="2026-01-01"),
                 PatientHistory(patient_id=pid, record_type="TREATMENT", description="Intra-articular corticosteroid injection", start_date="2026-05-01", outcome="Failed")
@@ -192,9 +192,9 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat07_surgery_xray.pdf", doc_type=DocumentType.XRAY_REPORT, requirement_id="REQ-TKA-01", uploaded_by="system", document_date="2026-06-01"))
             
         # Patient 08 (Missing Injection)
-        pid = "PATIENT_08_SURGERY_MISSING"
+        pid = "PATIENT_08"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Linda", last_name="MissingSurgery", dob="1960-04-18"))
+            db.add(Patient(id=pid, first_name="Linda", last_name="Cooper", dob="1960-04-18"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Severe osteoarthritis with daily pain limiting ADLs.", start_date="2026-02-01")
             ])
@@ -202,10 +202,10 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat08_surgery_xray.pdf", doc_type=DocumentType.XRAY_REPORT, requirement_id="REQ-TKA-01", uploaded_by="system", document_date="2026-07-01"))
 
         # --- PROC_005 (Physical Therapy) ---
-        # Patient 09 (Perfect)
-        pid = "PATIENT_09_PT_PERFECT"
+        # Patient 09
+        pid = "PATIENT_09"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Michael", last_name="PerfectPT", dob="1990-09-25"))
+            db.add(Patient(id=pid, first_name="Michael", last_name="Carter", dob="1990-09-25"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Documented functional deficit limiting normal daily activities.", start_date="2026-09-01")
             ])
@@ -213,9 +213,9 @@ def seed_database():
             db.add(Document(id=str(uuid.uuid4()), patient_id=pid, file_path=pdf_path, filename="pat09_prescription.pdf", doc_type=DocumentType.CLINICAL_NOTE, requirement_id="REQ-PT-01", uploaded_by="system", document_date="2026-09-10"))
 
         # Patient 10 (Missing Prescription)
-        pid = "PATIENT_10_PT_MISSING"
+        pid = "PATIENT_10"
         if not db.query(Patient).filter(Patient.id == pid).first():
-            db.add(Patient(id=pid, first_name="Sarah", last_name="MissingPT", dob="1995-01-14"))
+            db.add(Patient(id=pid, first_name="Sarah", last_name="Mitchell", dob="1995-01-14"))
             db.add_all([
                 PatientHistory(patient_id=pid, record_type="DIAGNOSIS", description="Functional deficit limiting normal daily activities.", start_date="2026-09-05")
             ])

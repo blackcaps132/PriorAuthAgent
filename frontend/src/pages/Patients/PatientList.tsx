@@ -175,7 +175,7 @@ export default function PatientList() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input
             type="text"
-            placeholder="Search by patient name, email, MRN ID, condition, CPT code, or payer..."
+            placeholder="Search by patient ID, name, email, MRN, condition, CPT code, or payer..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
@@ -228,6 +228,7 @@ export default function PatientList() {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4">Patient</th>
+                  <th className="py-3 px-3">Patient ID</th>
                   <th className="py-3 px-3">Age / Sex</th>
                   <th className="py-3 px-3">MRN &amp; Member ID</th>
                   <th className="py-3 px-3">Email</th>
@@ -259,6 +260,13 @@ export default function PatientList() {
                             </div>
                             <div className="text-[11px] text-slate-500">DOB: {patient.dob}</div>
                           </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1 font-mono font-semibold text-slate-700">
+                          <span>{patient.id}</span>
+                          <CopyButton text={patient.id} size="xs" title="Copy Patient ID" />
                         </div>
                       </td>
 

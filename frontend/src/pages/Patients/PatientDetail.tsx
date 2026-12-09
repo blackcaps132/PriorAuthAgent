@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { getPatientProfile, getDocumentContent, DEFAULT_PATIENT_EMAIL, type PatientProfile, type PatientDocumentRecord } from '../../utils/patientRegistry';
-import { formatPayerLabel, formatProcedureLabel, formatStageLabel } from '../../utils/clinicalLabels';
+import { formatPayerLabel, formatProcedureLabel, formatStageLabel, formatRequirementLabel } from '../../utils/clinicalLabels';
 import { StatusBadge } from '../../components/StatusBadge';
 import { CopyButton } from '../../components/CopyButton';
 import { StickyPageHeader } from '../../components/StickyPageHeader';
@@ -638,7 +638,7 @@ Logged Timestamp: ${new Date().toISOString()}`
                   <div className="text-[11px] text-slate-400 flex items-center gap-3 mt-0.5">
                     <span>Date: {selectedDoc.date}</span>
                     {selectedDoc.requirementId && (
-                      <span>• Criteria: {selectedDoc.requirementId}</span>
+                      <span>• Criteria: {formatRequirementLabel(selectedDoc.requirementId)}</span>
                     )}
                   </div>
                 </div>
@@ -828,11 +828,11 @@ Logged Timestamp: ${new Date().toISOString()}`
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Policy Criteria ID (Optional)
+                    Policy Requirement (Optional)
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. REQ-MRI-KNEE-03"
+                    placeholder="e.g. Weight-Bearing X-Ray"
                     value={uploadRequirementId}
                     onChange={(e) => setUploadRequirementId(e.target.value)}
                     className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"

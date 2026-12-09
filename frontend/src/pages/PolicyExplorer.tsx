@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { POLICY_GUIDELINES, type PolicyGuideline } from '../utils/policyGuidelines';
-import { PAYER_MAP, PROCEDURE_MAP } from '../utils/clinicalLabels';
+import { PAYER_MAP, PROCEDURE_MAP, formatRequirementLabel } from '../utils/clinicalLabels';
 import { CopyButton } from '../components/CopyButton';
 import { StickyPageHeader } from '../components/StickyPageHeader';
 import { BookOpen, Building2, Stethoscope, FileText, AlertCircle, ShieldCheck } from 'lucide-react';
@@ -117,7 +117,7 @@ export default function PolicyExplorer() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                 <tr>
-                  <th className="px-5 py-2.5 w-36">Req ID</th>
+                  <th className="px-5 py-2.5 w-52">Requirement</th>
                   <th className="px-4 py-2.5 w-40">Category</th>
                   <th className="px-4 py-2.5 w-24">Rule</th>
                   <th className="px-4 py-2.5">Criteria</th>
@@ -127,8 +127,8 @@ export default function PolicyExplorer() {
               <tbody className="divide-y divide-slate-100">
                 {activePolicy.requirements.map(req => (
                   <tr key={req.id} className="hover:bg-slate-50/60 align-top">
-                    <td className="px-5 py-3 font-mono font-semibold text-slate-700 whitespace-nowrap">
-                      {req.id}
+                    <td className="px-5 py-3 font-semibold text-slate-900" title={req.id}>
+                      {formatRequirementLabel(req.id, req.description)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span
@@ -157,7 +157,6 @@ export default function PolicyExplorer() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-800 leading-relaxed">
-                      <div className="font-semibold text-slate-900 mb-0.5">{req.title}</div>
                       {req.description}
                     </td>
                     <td className="px-5 py-3 text-slate-600 leading-relaxed">{req.typicalEvidence}</td>

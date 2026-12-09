@@ -54,12 +54,12 @@ export interface PatientProfile {
 }
 
 export const PATIENT_PROFILES: Record<string, PatientProfile> = {
-  'PATIENT_01_KNEE_PERFECT': {
-    id: 'PATIENT_01_KNEE_PERFECT',
+  'PATIENT_01': {
+    id: 'PATIENT_01',
     mrn: '10048201',
-    name: 'John PerfectKnee',
+    name: 'John Miller',
     firstName: 'John',
-    lastName: 'PerfectKnee',
+    lastName: 'Miller',
     dob: '1980-01-01',
     age: 46,
     gender: 'Male',
@@ -122,7 +122,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-01-pt',
-        filename: 'Intake_Patient_01_Knee_Perfect.pdf',
+        filename: 'Intake_Patient_01.pdf',
         docType: 'Clinical Intake & Progress Note',
         date: '2026-06-01',
         requirementId: 'REQ-MRI-KNEE-01',
@@ -133,12 +133,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_02_KNEE_MISSING': {
-    id: 'PATIENT_02_KNEE_MISSING',
+  'PATIENT_02': {
+    id: 'PATIENT_02',
     mrn: '10048202',
-    name: 'Jane MissingKnee',
+    name: 'Jane Parker',
     firstName: 'Jane',
-    lastName: 'MissingKnee',
+    lastName: 'Parker',
     dob: '1985-05-05',
     age: 41,
     gender: 'Female',
@@ -190,7 +190,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     documents: [
       {
         id: 'doc-02-intake',
-        filename: 'Intake_Patient_02_Knee_Missing.pdf',
+        filename: 'Intake_Patient_02.pdf',
         docType: 'Clinical Intake Note',
         date: '2026-07-01',
         requirementId: 'REQ-MRI-KNEE-01',
@@ -201,12 +201,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_03_SPINE_PERFECT': {
-    id: 'PATIENT_03_SPINE_PERFECT',
+  'PATIENT_03': {
+    id: 'PATIENT_03',
     mrn: '10048203',
-    name: 'Robert PerfectSpine',
+    name: 'Robert Hayes',
     firstName: 'Robert',
-    lastName: 'PerfectSpine',
+    lastName: 'Hayes',
     dob: '1975-03-10',
     age: 51,
     gender: 'Male',
@@ -269,7 +269,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-03-note',
-        filename: 'Intake_Patient_03_Spine_Perfect.pdf',
+        filename: 'Intake_Patient_03.pdf',
         docType: 'Neurology Consultation Note',
         date: '2026-07-01',
         requirementId: 'REQ-MRI-SPINE-01',
@@ -280,12 +280,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_04_SPINE_MISSING': {
-    id: 'PATIENT_04_SPINE_MISSING',
+  'PATIENT_04': {
+    id: 'PATIENT_04',
     mrn: '10048204',
-    name: 'Mary MissingSpine',
+    name: 'Mary Bennett',
     firstName: 'Mary',
-    lastName: 'MissingSpine',
+    lastName: 'Bennett',
     dob: '1982-11-20',
     age: 44,
     gender: 'Female',
@@ -326,7 +326,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     documents: [
       {
         id: 'doc-04-intake',
-        filename: 'Intake_Patient_04_Spine_Missing.pdf',
+        filename: 'Intake_Patient_04.pdf',
         docType: 'Spine Specialist Note',
         date: '2026-07-01',
         requirementId: 'REQ-MRI-SPINE-01',
@@ -337,12 +337,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_05_CHEST_PERFECT': {
-    id: 'PATIENT_05_CHEST_PERFECT',
+  'PATIENT_05': {
+    id: 'PATIENT_05',
     mrn: '10048205',
-    name: 'David PerfectChest',
+    name: 'David Brooks',
     firstName: 'David',
-    lastName: 'PerfectChest',
+    lastName: 'Brooks',
     dob: '1965-08-15',
     age: 61,
     gender: 'Male',
@@ -394,7 +394,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-05-intake',
-        filename: 'Intake_Patient_05_Chest_Perfect.pdf',
+        filename: 'Intake_Patient_05.pdf',
         docType: 'Pulmonology Clinical Note',
         date: '2026-08-01',
         requirementId: 'REQ-CT-CHEST-01',
@@ -405,12 +405,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_06_CHEST_MISSING': {
-    id: 'PATIENT_06_CHEST_MISSING',
+  'PATIENT_06': {
+    id: 'PATIENT_06',
     mrn: '10048206',
-    name: 'Susan MissingChest',
+    name: 'Susan Foster',
     firstName: 'Susan',
-    lastName: 'MissingChest',
+    lastName: 'Foster',
     dob: '1970-02-28',
     age: 56,
     gender: 'Female',
@@ -451,7 +451,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     documents: [
       {
         id: 'doc-06-intake',
-        filename: 'Intake_Patient_06_Chest_Missing.pdf',
+        filename: 'Intake_Patient_06.pdf',
         docType: 'Clinical Progress Note',
         date: '2026-09-01',
         requirementId: 'REQ-CT-CHEST-01',
@@ -462,12 +462,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_07_SURGERY_PERFECT': {
-    id: 'PATIENT_07_SURGERY_PERFECT',
+  'PATIENT_07': {
+    id: 'PATIENT_07',
     mrn: '10048207',
-    name: 'James PerfectSurgery',
+    name: 'James Reed',
     firstName: 'James',
-    lastName: 'PerfectSurgery',
+    lastName: 'Reed',
     dob: '1955-12-05',
     age: 71,
     gender: 'Male',
@@ -528,7 +528,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-07-intake',
-        filename: 'Intake_Patient_07_Surgery_Perfect.pdf',
+        filename: 'Intake_Patient_07.pdf',
         docType: 'Surgical Consultation Note',
         date: '2026-01-01',
         requirementId: 'REQ-TKA-02',
@@ -539,12 +539,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_08_SURGERY_MISSING': {
-    id: 'PATIENT_08_SURGERY_MISSING',
+  'PATIENT_08': {
+    id: 'PATIENT_08',
     mrn: '10048208',
-    name: 'Linda MissingSurgery',
+    name: 'Linda Cooper',
     firstName: 'Linda',
-    lastName: 'MissingSurgery',
+    lastName: 'Cooper',
     dob: '1960-04-18',
     age: 66,
     gender: 'Female',
@@ -604,7 +604,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-08-intake',
-        filename: 'Intake_Patient_08_Surgery_Missing.pdf',
+        filename: 'Intake_Patient_08.pdf',
         docType: 'Clinical Progress Note',
         date: '2026-02-01',
         requirementId: 'REQ-TKA-02',
@@ -615,12 +615,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_09_PT_PERFECT': {
-    id: 'PATIENT_09_PT_PERFECT',
+  'PATIENT_09': {
+    id: 'PATIENT_09',
     mrn: '10048209',
-    name: 'Michael PerfectPT',
+    name: 'Michael Carter',
     firstName: 'Michael',
-    lastName: 'PerfectPT',
+    lastName: 'Carter',
     dob: '1990-09-25',
     age: 36,
     gender: 'Male',
@@ -672,7 +672,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
       },
       {
         id: 'doc-09-intake',
-        filename: 'Intake_Patient_09_PT_Perfect.pdf',
+        filename: 'Intake_Patient_09.pdf',
         docType: 'Physical Therapy Intake Note',
         date: '2026-09-01',
         requirementId: 'REQ-PT-02',
@@ -683,12 +683,12 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     ]
   },
 
-  'PATIENT_10_PT_MISSING': {
-    id: 'PATIENT_10_PT_MISSING',
+  'PATIENT_10': {
+    id: 'PATIENT_10',
     mrn: '10048210',
-    name: 'Sarah MissingPT',
+    name: 'Sarah Mitchell',
     firstName: 'Sarah',
-    lastName: 'MissingPT',
+    lastName: 'Mitchell',
     dob: '1995-01-14',
     age: 31,
     gender: 'Female',
@@ -729,7 +729,7 @@ export const PATIENT_PROFILES: Record<string, PatientProfile> = {
     documents: [
       {
         id: 'doc-10-intake',
-        filename: 'Intake_Patient_10_PT_Missing.pdf',
+        filename: 'Intake_Patient_10.pdf',
         docType: 'Clinical Progress Note',
         date: '2026-09-05',
         requirementId: 'REQ-PT-02',

@@ -7,16 +7,16 @@ export interface ClinicalEntity {
 }
 
 export const PATIENT_MAP: Record<string, { name: string; dob?: string; condition?: string }> = {
-  'PATIENT_01_KNEE_PERFECT': { name: 'John PerfectKnee', dob: '1980-01-01', condition: 'Knee Osteoarthritis' },
-  'PATIENT_02_KNEE_MISSING': { name: 'Jane MissingKnee', dob: '1985-05-05', condition: 'Knee Osteoarthritis' },
-  'PATIENT_03_SPINE_PERFECT': { name: 'Robert PerfectSpine', dob: '1975-03-10', condition: 'Lumbar Spinal Stenosis' },
-  'PATIENT_04_SPINE_MISSING': { name: 'Mary MissingSpine', dob: '1982-11-20', condition: 'Lumbar Spinal Stenosis' },
-  'PATIENT_05_CHEST_PERFECT': { name: 'David PerfectChest', dob: '1965-08-15', condition: 'Thoracic Evaluation' },
-  'PATIENT_06_CHEST_MISSING': { name: 'Susan MissingChest', dob: '1970-02-28', condition: 'Thoracic Evaluation' },
-  'PATIENT_07_SURGERY_PERFECT': { name: 'James PerfectSurgery', dob: '1955-12-05', condition: 'Joint Replacement' },
-  'PATIENT_08_SURGERY_MISSING': { name: 'Linda MissingSurgery', dob: '1960-04-18', condition: 'Joint Replacement' },
-  'PATIENT_09_PT_PERFECT': { name: 'Michael PerfectPT', dob: '1990-09-25', condition: 'Rehabilitation' },
-  'PATIENT_10_PT_MISSING': { name: 'Sarah MissingPT', dob: '1995-01-14', condition: 'Rehabilitation' }
+  'PATIENT_01': { name: 'John Miller', dob: '1980-01-01', condition: 'Knee Osteoarthritis' },
+  'PATIENT_02': { name: 'Jane Parker', dob: '1985-05-05', condition: 'Knee Osteoarthritis' },
+  'PATIENT_03': { name: 'Robert Hayes', dob: '1975-03-10', condition: 'Lumbar Spinal Stenosis' },
+  'PATIENT_04': { name: 'Mary Bennett', dob: '1982-11-20', condition: 'Lumbar Spinal Stenosis' },
+  'PATIENT_05': { name: 'David Brooks', dob: '1965-08-15', condition: 'Thoracic Evaluation' },
+  'PATIENT_06': { name: 'Susan Foster', dob: '1970-02-28', condition: 'Thoracic Evaluation' },
+  'PATIENT_07': { name: 'James Reed', dob: '1955-12-05', condition: 'Joint Replacement' },
+  'PATIENT_08': { name: 'Linda Cooper', dob: '1960-04-18', condition: 'Joint Replacement' },
+  'PATIENT_09': { name: 'Michael Carter', dob: '1990-09-25', condition: 'Rehabilitation' },
+  'PATIENT_10': { name: 'Sarah Mitchell', dob: '1995-01-14', condition: 'Rehabilitation' }
 };
 
 export const PAYER_MAP: Record<string, { name: string; type: string }> = {
@@ -116,6 +116,10 @@ const REQUIREMENT_LABELS: Record<string, string> = {
   'REQ-TKA-03': 'Prior Joint Injections',
   'REQ-PT-01': 'Physician Prescription',
   'REQ-PT-02': 'Functional Deficit',
+  'REQ-AETNA-01': 'Knee Joint Derangement',
+  'REQ-AETNA-02': 'Recent Plain X-Rays',
+  'REQ-AETNA-SPINE-01': 'Radiculopathy / Stenosis',
+  'REQ-AETNA-SPINE-02': 'Conservative Treatment',
 };
 
 /**

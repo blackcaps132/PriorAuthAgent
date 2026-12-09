@@ -9,10 +9,10 @@ export interface EvidenceSourceInfo {
  * references into clean, human-readable, professional names for healthcare reviewers.
  *
  * Examples:
- * - "17108fb2-..._Intake_Patient_03_Spine_Perfect.pdf" -> "Clinical Intake Note (Intake_Patient_03_Spine_Perfect.pdf)"
+ * - "17108fb2-..._Intake_Patient_03.pdf" -> "Clinical Intake Note (Intake_Patient_03.pdf)"
  * - "EHR: b6f9c36f-... (PatientHistory)" -> "Electronic Health Record (EHR History & Diagnosis)"
- * - "972c4743-..._2_Upload_For_Patient_04_Spine_PT.pdf" -> "Physical Therapy Records (2_Upload_For_Patient_04_Spine_PT.pdf)"
- * - "c1f14115-..._1_Upload_For_Patient_02_Knee_Xray.pdf" -> "Radiology X-Ray Report (1_Upload_For_Patient_02_Knee_Xray.pdf)"
+ * - "972c4743-..._2_Patient_04_spine_pt.pdf" -> "Physical Therapy Records (2_Patient_04_spine_pt.pdf)"
+ * - "c1f14115-..._1_Patient_02_knee_xray.pdf" -> "Radiology X-Ray Report (1_Patient_02_knee_xray.pdf)"
  */
 export function formatEvidenceSource(rawSource?: string, sourceType?: string): EvidenceSourceInfo {
   if (!rawSource) {
