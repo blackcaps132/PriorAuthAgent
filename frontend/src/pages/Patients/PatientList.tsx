@@ -10,7 +10,6 @@ import { StickyPageHeader } from '../../components/StickyPageHeader';
 import {
   Users,
   Search,
-  ChevronRight,
   ShieldCheck,
   Activity,
   Plus,
@@ -234,7 +233,6 @@ export default function PatientList() {
                   <th className="py-3 px-3">Email</th>
                   <th className="py-3 px-3">Primary Payer</th>
                   <th className="py-3 px-3">Cases</th>
-                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -318,13 +316,6 @@ export default function PatientList() {
                             )}
                           </div>
                         )}
-                      </td>
-
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:text-blue-700">
-                          <span>View Chart</span>
-                          <ChevronRight size={14} />
-                        </span>
                       </td>
                     </tr>
                   );

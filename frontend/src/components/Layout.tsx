@@ -61,7 +61,7 @@ export function Sidebar() {
   });
 
   return (
-    <aside className="w-64 bg-[#0B1120] text-white flex flex-col h-screen fixed top-0 left-0 border-r border-slate-800/50 z-20 no-print print:hidden">
+    <aside className="w-64 z-40 bg-[#0B1120] text-white flex flex-col h-screen fixed top-0 left-0 border-r border-slate-800/50 z-20 no-print print:hidden">
       <div className="p-5 flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
