@@ -1,298 +1,235 @@
-# PriorAuth AI — Multi-Agent Healthcare Prior Authorization Platform
+# PriorAuth AI — Multi-Agent Prior Authorization System
 
-An end-to-end, human-in-the-loop (HITL) multi-agent system that automates clinical prior authorization (PA) workflows from unstructured clinical note intake through payer policy verification, evidence auditing, medical necessity packet generation, payer submission, denial appeals, and deterministic patient cost estimation.
-
-Built with **LangGraph**, **FastAPI**, **ChromaDB**, **SQLAlchemy / SQLite**, and **React (TypeScript + Vite + Tailwind CSS)**.
+PriorAuth AI is a human-in-the-loop multi-agent healthcare prior authorization platform built with **FastAPI**, **LangGraph**, **ChromaDB**, and **React + TypeScript**. It automates clinical intake extraction, payer policy matching, medical necessity evidence verification, packet drafting, payer submission, denial appeals, and patient out-of-pocket cost estimation while keeping clinicians in control at critical review gates.
 
 ---
 
-## Table of Contents
+## Core Capabilities
 
-- [What This Application Does](#what-this-application-does)
-- [Multi-Agent Architecture & LangGraph Workflow](#multi-agent-architecture--langgraph-workflow)
-- [Application Views & Walkthrough](#application-views--walkthrough)
-- [Databases & Persistence Architecture](#databases--persistence-architecture)
-- [Relational Database Schema (ER Diagram)](#relational-database-schema-er-diagram)
-- [How to Run the Application](#how-to-run-the-application)
-- [Demo Scenarios & Testing Guide](#demo-scenarios--testing-guide)
-
----
-
-## What This Application Does
-
-Prior authorization in healthcare requires clinical staff to manually extract patient details from EHR notes, cross-reference insurer-specific medical necessity policies, compile supporting diagnostic records, draft justification letters, track payer fax/email responses, manage denial appeals, and calculate patient out-of-pocket costs.
-
-**PriorAuth AI** automates this lifecycle while preserving strict clinical governance through **six mandatory Human-in-the-Loop (HITL) review gates**:
-
-1. **Clinical Document Intake & Safety Validation**: Accepts PDF, DOCX, DOC, and TXT clinical notes (`PyMuPDF` / `python-docx`), extracts structured diagnoses, ICD-10 codes, CPT procedures, symptoms, clinical findings, prior conservative treatments, and verbatim quotes, and enforces **patient mismatch** and **procedure mismatch** safety guardrails before workflow execution.
-2. **Deterministic Payer Policy RAG**: Queries a local **ChromaDB** vector store (`all-MiniLM-L6-v2` embeddings) strictly filtered by `payer_id` and `procedure_id` to retrieve exact coverage rules from payer Markdown guidelines and multi-page PDF Clinical Policy Bulletins with page and section citations.
-3. **Automated Clinical Evidence Verification**: Cross-references every retrieved policy requirement against the patient's longitudinal EHR history (`patient_history`), intake extraction, and uploaded clinical documents (`documents`). Grades each criterion (`MET`, `MISSING`, `UNCLEAR`) with verbatim citations and pauses for supplemental clinical uploads when gaps exist.
-4. **Medical Necessity Packet Drafting & Clinician Attestation**: Compiles a deterministic requirement-to-evidence matrix alongside an LLM-drafted Medical Necessity Letter (`DRAFT — REQUIRES HUMAN REVIEW` guardrail), supporting clinician edits, rejection with revision feedback, revision tracking, and print/PDF export.
-5. **Automated Payer Transmission & IMAP Adjudication Tracking**: Dispatches approved packets with physical PDF attachments to payers via SMTP (`Submission` records) and monitors an IMAP inbox in the background. Parses both structured and free-text insurer replies (`APPROVED`, `DENIED`, `MORE_INFORMATION_REQUIRED`), stripping quoted email thread history.
-6. **Denial Root-Cause Analysis & Reconsideration Appeals**: When a payer denies or requests additional information, the Status/Appeal Agent analyzes the denial code/reason against policy requirements, drafts a tailored reconsideration appeal letter, supports supplemental evidence attachment, and enforces a bounded appeal loop (`MAX_APPEAL_CYCLES = 2`).
-7. **Deterministic Patient Cost Estimation & Good Faith Estimate Notice**: On payer approval, executes pure-Python financial math (zero LLM arithmetic) using contracted payer fee schedules and real-time EDI 271 benefit accumulators (`deductible_remaining`, `copay`, `coinsurance_rate`, `out_of_pocket_max`) to produce and dispatch a Good Faith Estimate to the patient.
-8. **Compliance & Auditability**: Logs every AI agent step, payer communication, and clinician sign-off in an immutable chronological audit trail (`audit_logs`) and persists workflow checkpoints across server restarts.
+- **Multi-Agent LangGraph Orchestration**: Stateful workflow with durable SQLite checkpointing (`workflow_checkpoints.db`) and human-in-the-loop interrupt gates.
+- **Clinical Intake Extraction**: Parses uploaded PDF, DOCX, or plain-text clinical notes into structured diagnoses, procedures, symptoms, conservative treatments, and findings, with conflict detection.
+- **RAG-Powered Policy Matching**: Indexes payer medical policies in **ChromaDB** using `sentence-transformers` embeddings to retrieve payer- and procedure-specific coverage criteria.
+- **Evidence Verification Matrix**: Cross-references patient history, intake notes, and clinical documents against every policy requirement (`Met`, `Partial`, `Missing`) and pauses for missing uploads when needed.
+- **Medical Necessity Packet & Submission**: Generates structured authorization letters with supporting clinical attachments, routes through clinician approval, and transmits submissions via SMTP (with an in-process outbox fallback and payer simulator).
+- **Automated Denial Analysis & Appeals**: Parses payer responses (via IMAP inbox polling, email webhook, or simulator), maps denial codes to contested criteria, recommends supplemental evidence, and drafts appeal letters.
+- **Out-of-Pocket Cost Estimation**: Integrates a contracted payer fee schedule and simulated EDI 271 eligibility/benefit lookup to calculate itemized patient responsibility and email estimates to patients.
+- **Operational Analytics & Audit Trail**: Tracks straight-through processing, first-pass approval rates, turnaround times, appeal overturns, financial impact, and a complete chronological audit log, with Excel export and print support.
 
 ---
 
-## Multi-Agent Architecture & LangGraph Workflow
+## Multi-Agent Workflow Architecture
 
-The backend orchestrates specialized agents as nodes in a stateful `StateGraph` (`backend/app/workflows/graph.py`) with static `interrupt_before` checkpoints at every human decision point:
-
-![LangGraph Multi-Agent Orchestration & Human-in-the-Loop Workflow](docs/diagrams/workflow-architecture.png)
-
-### Specialized Agents & Services
-
-| Component | Source | Responsibility |
-| :--- | :--- | :--- |
-| **Intake Agent** | [`backend/app/agents/intake_agent.py`](backend/app/agents/intake_agent.py) | Structured clinical extraction from PDF/DOCX/TXT notes; auto-resolves CPT procedures; detects patient and procedure mismatches. |
-| **Policy Agent** | [`backend/app/agents/policy_agent.py`](backend/app/agents/policy_agent.py) | Payer- and procedure-scoped ChromaDB retrieval; deterministic parsing of authored requirement IDs and PDF Clinical Policy Bulletins. |
-| **Evidence Agent** | [`backend/app/agents/evidence_agent.py`](backend/app/agents/evidence_agent.py) | Evaluates policy criteria against EHR `patient_history` and uploaded `documents`; grades `MET` / `MISSING` / `UNCLEAR` with verbatim quotes. |
-| **Packet Agent** | [`backend/app/agents/packet_agent.py`](backend/app/agents/packet_agent.py) | Builds requirement-to-evidence mappings and drafts Medical Necessity Letters incorporating clinician rejection feedback on revisions. |
-| **Status & Appeal Agent** | [`backend/app/agents/status_appeal_agent.py`](backend/app/agents/status_appeal_agent.py) | Processes payer non-approvals (`DENIED`, `MORE_INFORMATION_REQUIRED`), identifies missing criteria, and drafts reconsideration appeals. |
-| **Decision Parser** | [`backend/app/agents/decision_parser.py`](backend/app/agents/decision_parser.py) | Strips quoted email history and parses both key-value and natural-language payer replies (`APPROVED`, `DENIED`, auth numbers, denial codes). |
-| **Cost Estimator Agent** | [`backend/app/agents/cost_estimator_agent.py`](backend/app/agents/cost_estimator_agent.py) | Pure-Python patient responsibility calculator (deductible, coinsurance, copay, OOP max caps) backed by `benefit_fee_schedule.json`. |
+1. **Intake Agent**: Extracts structured patient and clinical data from uploaded notes and validates metadata consistency.
+2. **Policy Agent**: Retrieves relevant payer coverage requirements from the ChromaDB policy knowledge base.
+3. **Evidence Agent**: Evaluates available clinical records and documents against each policy criterion; pauses at the **Human Evidence Gate** if required proof is missing.
+4. **Packet Agent**: Drafts the medical necessity justification letter and bundles attachments; pauses at the **Human Packet Review Gate** and **Human Submission Gate** before sending.
+5. **Submission & Decision Parser**: Transmits the packet to the payer and pauses at the **Wait for Insurer Gate** until an `APPROVED`, `DENIED`, or `MORE_INFORMATION_REQUIRED` determination is received.
+6. **Status & Appeal Agent**: On non-approval, identifies contested criteria, suggests supplemental evidence, and drafts an appeal letter for clinician review (**Human Appeal Review Gate**) before resubmission.
+7. **Cost Estimator Agent**: On approval, computes allowed amounts, deductible, coinsurance, copay, and out-of-pocket maximum impact; pauses at the **Human Cost Review Gate** before emailing the final estimate to the patient.
 
 ---
 
-## Application Views & Walkthrough
+## Tech Stack
 
-> **Demo Recording:** A full walkthrough video is available at [`docs/demo/PriorAuth-Agent-Demo.mp4`](docs/demo/PriorAuth-Agent-Demo.mp4).
-
-### 1. Operational Dashboard (`/`)
-Displays real-time KPIs across the prior authorization pipeline (Total Cases, Pending Review Gate, Approved by Payer, Denied / Appeals, Completed), recent case activity with AI stage badges, and live autonomous agent status cards.
-
-![PriorAuth AI Operational Dashboard](docs/screenshots/01-dashboard.png)
-
----
-
-### 2. Case Management Directory (`/cases`)
-Searchable registry of all prior authorization requests with copyable Case IDs (`PA-XXXXXX`), patient and CPT procedure tags, current LangGraph stage, review status, payer determination badges, and a **+ New Case** intake modal.
-
-![Case Management Directory](docs/screenshots/02-cases.png)
+| Layer | Technologies |
+| --- | --- |
+| **Backend API** | Python, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy, SQLite |
+| **AI & Agents** | LangGraph (`StateGraph` + `SqliteSaver`), LangChain, Google Gemini (`langchain-google-genai`), Groq (`langchain-groq`), Offline Mock Mode |
+| **RAG & Documents** | ChromaDB, `sentence-transformers`, PyMuPDF, `python-docx`, `fpdf2` |
+| **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, Axios, Lucide Icons, ExcelJS |
+| **Testing** | Pytest, Playwright |
 
 ---
 
-### 3. Case Detail Workspace (`/cases/:id`)
-A unified clinical workbench featuring a 6-stage progress stepper (`Intake -> Policy -> Evidence -> Review -> Insurer -> Decision`), active Human Review Gate callouts, and dedicated agent inspection tabs.
+## Application Walkthrough & Screenshots
 
-#### Overview & Intake Extraction
-![Case Detail Overview and Intake](docs/screenshots/03-case-detail.png)
+### 1. Dashboard & Case Creation
 
-#### Evidence Verification Matrix
-Side-by-side comparison of each payer policy requirement against verbatim evidence extracted from EHR records and uploaded clinical documents.
-![Case Detail Evidence Verification](docs/screenshots/03b-case-evidence.png)
+The **Dashboard** provides real-time KPI cards (*Total Cases*, *Needs Review*, *Denied / Appeals*, *Completed*), live backend connectivity status, a recent cases table, and global quick search (`Ctrl+K`).
 
-#### Medical Necessity Packet & Clinician Review
-Drafted Medical Necessity Letter with attestation banner, requirement mapping, revision history, and print/PDF export.
-![Case Detail Packet Letter](docs/screenshots/03c-case-packet.png)
+![Dashboard](docs/screenshots/01-dashboard.png)
 
-#### Deterministic Cost Estimate & EDI 271 Breakdown
-Read-only Contracted Payer Fee Schedule and Patient Benefit Accumulator values feeding the deterministic patient responsibility calculation.
-![Case Detail Cost Estimate](docs/screenshots/03d-case-cost.png)
+Clicking **+ New Case** opens the searchable **New Prior Authorization Case** modal to pair a registered patient, payer, and procedure and launch the workflow.
+
+![New Case Modal](docs/screenshots/02-new-case-modal.png)
 
 ---
 
-### 4. Pending Review Queue (`/pending-review`)
-Actionable HITL queue categorized by gate type (**Intake Verification**, **Evidence Gate**, **Packet Approvals**, **Cost & Patient Notice**, and **Denial Appeals**) so clinicians can jump directly to cases awaiting sign-off.
+### 2. Cases Queue
 
-![Pending Review Queue](docs/screenshots/04-pending-review.png)
+The **Cases** view organizes all prior authorization requests with stage filters (*All*, *Needs Review*, *Submitted*, *Appeals*, *Completed*) and instant search by case ID, patient, payer, or CPT procedure.
 
----
-
-### 5. Insurer Submissions & Transmission Outbox (`/submissions`)
-Tracks all prior authorization packets dispatched via SMTP email alongside real-time payer outcomes (`Awaiting Payer Reply`, `Approved by Payer`, `Denied by Payer`) and issued authorization numbers.
-
-![Insurer Submissions Outbox](docs/screenshots/05-submissions.png)
+![Cases Queue](docs/screenshots/03-cases.png)
 
 ---
 
-### 6. Denial & Appeals Center (`/appeals`)
-Dedicated workspace for payer denials and requests for additional information, surfacing denial codes, insurer rationale, AI-drafted reconsideration letters, and appeal transmission status.
+### 3. Case Detail — End-to-End Workflow Stages
 
-![Denial and Appeals Center](docs/screenshots/06-appeals.png)
+Each case features a sticky header with an interactive 7-step workflow stepper (*Intake → Policy → Evidence → Draft → Decision → Appeal → Cost*) and an **Activity** log toggle.
 
----
+#### Intake
+Displays structured clinical fields extracted from the uploaded intake PDF alongside a built-in document viewer and re-evaluation trigger.
 
-### 7. Patient 360 Directory & Longitudinal Chart (`/patients` & `/patients/:id`)
-Patient registry with MRN, payer member IDs, condition filters, and per-patient prior authorization rollup counts, drilling down into each patient's longitudinal step-therapy timeline and clinical document locker.
+![Case Intake Stage](docs/screenshots/04-case-intake.png)
 
-![Patient 360 Directory](docs/screenshots/07-patients.png)
+#### Policy
+Lists the payer's active coverage criteria and mandatory rules retrieved from the policy knowledge base.
 
-![Patient 360 Detail Chart](docs/screenshots/07b-patient-detail.png)
+![Case Policy Stage](docs/screenshots/05-case-policy.png)
 
----
+#### Evidence
+Evaluates every policy criterion against clinical notes and uploaded radiology/therapy PDFs, allowing clinicians to inspect or upload missing supporting files.
 
-### 8. Payer Rules & Policy Explorer (`/policies`)
-Interactive viewer for inspecting active payer coverage criteria, mandatory step-therapy rules, and accepted clinical proof across all supported payers and CPT codes.
+![Case Evidence Stage](docs/screenshots/06-case-evidence.png)
 
-![Payer Rules and Policy Explorer](docs/screenshots/08-policy-explorer.png)
+#### Draft Packet
+Presents the AI-generated medical necessity letter, attached clinical documents, and print/download options for clinician sign-off prior to payer submission.
 
----
+![Case Draft Packet Stage](docs/screenshots/07-case-packet.png)
 
-### 9. Performance & Operational Analytics (`/analytics`)
-Live telemetry measuring Straight-Through Processing rate, First-Pass Approval rate, Average Turnaround Time (TAT), Appeal Overturn rate, and a 5-stage throughput funnel with Excel and printable report exports.
+#### Insurer Decision
+Records the payer determination outcome, decision date, and authorization details once a response is received.
 
-![Operational Analytics](docs/screenshots/09-analytics.png)
+![Case Insurer Decision Stage](docs/screenshots/08-case-decision.png)
 
----
+#### Appeal & Reconsideration
+When a payer initially denies or requests more information, the Appeal stage surfaces contested requirements, recommended supplemental evidence, an AI-drafted appeal letter, and attached records.
 
-### 10. Completed Cases & Global Audit Trail (`/completed` & `/audit`)
-- **Completed Cases (`/completed`)**: Archives finalized cases where patient Good Faith Estimates were cleared or no prior authorization policy was required.
-- **Global Audit Trail (`/audit`)**: Immutable chronological event stream recording every AI agent action, SMTP/IMAP event, and human reviewer decision, filterable by actor and Case ID.
+![Case Appeal Stage](docs/screenshots/09-case-appeal.png)
 
-![Completed Cases Archive](docs/screenshots/10-completed.png)
+#### Cost Estimate
+Calculates the itemized patient responsibility using contracted payer rates and benefit accumulators (deductible, coinsurance, copay, OOP max) and supports sending or resending the estimate via email.
 
-![Global Audit Trail](docs/screenshots/11-audit-trail.png)
+![Case Cost Estimate Stage](docs/screenshots/10-case-cost.png)
 
----
+#### Activity Log
+Provides a timestamped audit trail of every system action, AI agent execution, human review decision, and payer communication for the case.
 
-## Databases & Persistence Architecture
-
-The application uses a **three-tier persistence architecture** designed for clinical traceability, durable HITL pause/resume execution, and deterministic policy retrieval:
-
-| Store | Engine / Location | Purpose |
-| :--- | :--- | :--- |
-| **Application Relational DB** | **SQLite** (`backend/app.db`) via SQLAlchemy 2.x (overridable via `DATABASE_URL`) | Stores all 19 relational tables: core clinical entities (`patients`, `patient_history`, `payers`, `procedures`), case records (`cases`, `documents`), agent outputs (`intake_results`, `policy_requirements`, `evidence_results`, `packets`, `appeals`, `cost_estimates`), revision histories, payer transmissions/decisions (`submissions`, `insurer_decisions`, `payer_responses`), and `audit_logs`. Automatically migrated at startup via `backend/app/db/migrations.py`. |
-| **Workflow Checkpoint DB** | **SQLite** (`backend/workflow_checkpoints.db`) via `langgraph-checkpoint-sqlite` | Persists LangGraph `checkpoints` and `writes` keyed by `thread_id` (`case_id`). Ensures workflows paused at any of the 6 `interrupt_before` HITL gates survive server restarts without losing graph state. |
-| **Policy Vector Store** | **ChromaDB** (`backend/data/chromadb/`) with `all-MiniLM-L6-v2` embeddings | Stores chunked payer policy guidelines (`payer_policies` collection) with HNSW cosine similarity and metadata tags (`payer_id`, `procedure_id`, `policy_document_id`, `section`, `page_number`). Automatically fingerprints `data/policies/*.md` and `*.pdf` and rebuilds when policy files change. |
-| **JSON Reference Configs** | Local JSON files (`backend/data/`) | `agent_prompts.json` (versioned agent prompts), `benefit_fee_schedule.json` (contracted payer fee schedule & EDI 271 accumulators), and `patient_directory.json` (patient notification email mapping). |
+![Case Activity Log](docs/screenshots/11-case-activity.png)
 
 ---
 
-## Relational Database Schema (ER Diagram)
+### 4. Patients Directory & Patient Detail
 
-All 19 tables in `backend/app.db` are centered around `cases` and `patients`, preserving full clinical provenance, multi-revision drafts, payer transmissions, and audit history:
+The **Patients** view lists registered patients with MRN/member IDs, primary payers, case counts, and condition category filters.
 
-![Relational Database Schema — backend/app.db (19 Tables)](docs/diagrams/relational-db-er.png)
+![Patients Directory](docs/screenshots/12-patients.png)
 
-> **Note:** `workflow_checkpoints.db` is intentionally decoupled from `app.db` and contains two LangGraph-managed tables: `checkpoints` (`thread_id`, `checkpoint_ns`, `checkpoint_id`, `parent_checkpoint_id`, `type`, `checkpoint`, `metadata`) and `writes` (`thread_id`, `checkpoint_ns`, `checkpoint_id`, `task_id`, `idx`, `channel`, `type`, `value`, `task_path`).
+Selecting a patient opens their **Patient Detail** profile with insurance details, attending provider information, prior authorization cases, longitudinal step-therapy timeline, and clinical document locker.
+
+![Patient Detail](docs/screenshots/13-patient-detail.png)
 
 ---
 
-## How to Run the Application
+### 5. Policy Explorer
+
+The **Policies** explorer lets staff inspect coverage criteria, requirement categories, and accepted documentation across every configured payer and CPT procedure.
+
+![Policy Explorer](docs/screenshots/14-policy-explorer.png)
+
+---
+
+### 6. Analytics
+
+The **Analytics** dashboard tracks straight-through processing, first-pass approval rate, average turnaround time (TAT), appeal overturn rate, volume throughput funnel, review touchpoint distribution, payer/denial trends, and financial value, with filters, print view, and Excel export.
+
+![Analytics](docs/screenshots/15-analytics.png)
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
-- **Python 3.10+** (Python 3.11 or 3.12 recommended)
-- **Node.js 18+** and **npm**
-- An LLM API key for **Google Gemini** (`LLM_PROVIDER=gemini`) or **Groq** (`LLM_PROVIDER=groq`) — or use `LLM_PROVIDER=mock` in `backend/.env` to run the entire workflow offline with deterministic placeholder outputs.
+- **Python** 3.12+
+- **Node.js** 18+ and **npm**
 
----
+### 1. Configure Environment Variables
 
-### 1. Backend Setup (FastAPI + LangGraph)
+Copy the example environment file in `backend` and configure your LLM provider (`gemini`, `groq`, or `mock` for offline deterministic execution):
 
-Open a terminal in the repository root and navigate to `backend/`:
-
-```powershell
+```bash
 cd backend
+cp .env.example .env
+```
 
-# Create and activate a virtual environment
+Key settings in `backend/.env`:
+- `LLM_PROVIDER`: `gemini`, `groq`, or `mock`
+- `LLM_MODEL`: e.g. `gemini-1.5-pro-latest` (or another supported Gemini/Groq model)
+- `LLM_API_KEY` (or `GEMINI_API_KEY`): API key for your chosen provider (not required when `LLM_PROVIDER=mock`)
+- `SMTP_HOST`, `SMTP_PORT`, `SUBMISSION_FROM_EMAIL`: Optional SMTP settings for payer submission and patient cost emails (falls back to an in-process outbox if no SMTP server is reachable)
+
+### 2. Backend Setup & Run
+
+From the `backend` directory:
+
+```bash
 python -m venv .venv
-# Windows (PowerShell):
+# Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 # macOS / Linux:
 # source .venv/bin/activate
 
-# Install Python dependencies
 pip install -r requirements.txt
 ```
 
-#### Configure Environment Variables
+Optionally initialize/seed demo payers, procedures, patients, policies, and sample PDFs:
 
-If `backend/.env` does not already exist, create it from `backend/.env.example`:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Key configuration options in `backend/.env`:
-
-| Variable | Description | Default / Example |
-| :--- | :--- | :--- |
-| `LLM_PROVIDER` | LLM backend (`gemini`, `groq`, or `mock` for offline deterministic runs) | `gemini` |
-| `LLM_MODEL` | Model identifier passed to LangChain | `gemini-1.5-pro-latest` |
-| `LLM_API_KEY` / `GEMINI_API_KEY` | API key for the selected provider | `your_api_key_here` |
-| `DATABASE_URL` | Optional SQLAlchemy connection string | `sqlite:///.../backend/app.db` |
-| `SMTP_HOST` / `SMTP_PORT` | Outbound SMTP server (defaults to Mailpit or in-process outbox fallback) | `localhost` / `1025` |
-| `IMAP_HOST` / `IMAP_PORT` | Optional IMAP inbox for live payer email reply polling | `imap.gmail.com` / `993` |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | Credentials for live SMTP/IMAP email integration (omit to use local/in-process fallback) | — |
-| `SUBMISSION_FROM_EMAIL` | Sender address on outgoing PA packets | `system@priorauth-poc.test` |
-| `INSURER_SUBMISSION_EMAIL` | Target insurer recipient email address | — |
-
-#### Initialize & Seed Databases (Optional for Fresh Environments)
-
-This repository includes a pre-seeded `backend/app.db` and `backend/data/chromadb/` vector index. If you are starting from an empty database or want to rebuild policy files and seed patients:
-
-```powershell
-# From backend/ with venv activated
-python -m app.db.init_db
+```bash
 python -m app.db.seed
 ```
 
-To clear generated cases, audit logs, and LangGraph checkpoints while preserving the 10 demo patients, payers, procedures, and base PDFs:
+Start the FastAPI server (runs on port `8001`):
 
-```powershell
-# From the repository root
-python clear_db.py
+```bash
+python run_server.py
 ```
 
-#### Start the Backend Server
+- API Base URL: `http://localhost:8001/api/v1`
+- Interactive Swagger Docs: `http://localhost:8001/docs`
+- Health Check: `http://localhost:8001/health`
 
-Use `run_server.py` (it disables `tqdm` stdout flushing to prevent Windows `[Errno 22]` pipe errors during SentenceTransformer / HuggingFace embedding calls):
+### 3. Frontend Setup & Run
 
-```powershell
-# From backend/ with venv activated
-python -u run_server.py
-```
+From the `frontend` directory:
 
-- **Backend API Base URL:** `http://127.0.0.1:8001/api/v1`
-- **Interactive Swagger / OpenAPI Docs:** `http://127.0.0.1:8001/docs`
-- **Health Check:** `http://127.0.0.1:8001/health`
-
----
-
-### 2. Frontend Setup (React + Vite)
-
-Open a **second terminal**, navigate to `frontend/`, and start the Vite development server:
-
-```powershell
-cd frontend
+```bash
 npm install
 npm run dev
 ```
 
-- **Web Application URL:** `http://localhost:5173`
-- The frontend API client (`frontend/src/api/client.ts`) targets `http://localhost:8001/api/v1` with a 3-minute request timeout to accommodate multi-agent LLM calls.
+- Frontend URL: `http://localhost:5173`
 
 ---
 
-## Demo Scenarios & Testing Guide
+## Demo Walkthrough Data
 
-### Curated Demo Patients & Intake Notes
+The repository includes sample clinical intake PDFs (`Demo_Intake_Notes`) and supplemental upload PDFs (`Demo_Uploads_For_Missing_Cases`) covering 10 patient scenarios across MRI Knee (`73221`), MRI Lumbar Spine (`72148`), CT Chest (`71250`), Knee Replacement (`27447`), and Physical Therapy (`97110`), including cases designed to trigger missing-evidence gates and supplemental document uploads.
 
-The repository bundles 10 pre-seeded clinical scenarios across 5 procedures (`73221` MRI Knee, `72148` MRI Lumbar Spine, `71250` CT Chest, `27447` Knee Replacement, `97110` Physical Therapy):
+---
 
-- **First-Pass Complete Cases (Patients 01, 03, 05, 07, 09)**: Upload the matching PDF from `Demo_Intake_Notes/` (e.g., `Intake_Patient_01_Knee_Perfect.pdf`). All payer criteria are satisfied automatically and the case advances straight to **Packet Review**.
-- **Missing-Evidence Loop Cases (Patients 02, 04, 06, 08, 10)**: Upload the matching note from `Demo_Intake_Notes/` (e.g., `Intake_Patient_02_Knee_Missing.pdf`). The Evidence Agent pauses at `human_evidence_gate` and flags the exact missing requirement; upload the corresponding file from `Demo_Uploads_For_Missing_Cases/` (e.g., `1_Upload_For_Patient_02_Knee_Xray.pdf`) to satisfy the gap and resume automatically.
+## Testing & Verification
 
-### Simulating Payer Decisions Locally
+### Backend Tests
 
-Once a packet is submitted via the UI (`human_submission_gate`), you can either reply via configured email (picked up by the background IMAP listener) or trigger a simulated payer adjudication via the Simulator API:
+From `backend`:
 
-- **Approve:** `POST http://127.0.0.1:8001/api/v1/simulator/cases/{case_id}/approve`
-- **Deny:** `POST http://127.0.0.1:8001/api/v1/simulator/cases/{case_id}/deny`
-- **Request More Info:** `POST http://127.0.0.1:8001/api/v1/simulator/cases/{case_id}/more-information`
-
-### Running Tests
-
-```powershell
-# Backend unit, API, LangGraph, and E2E tests (from backend/)
+```bash
 pytest
+```
 
-# Frontend type-check & production build (from frontend/)
+### Frontend Lint, Build & E2E Tests
+
+From `frontend`:
+
+```bash
+npm run lint
 npm run build
-
-# Frontend Playwright smoke tests (requires backend & frontend running)
 npx playwright test
+```
+
+You can also run the end-to-end API workflow smoke test from the repository root while the backend is running:
+
+```bash
+python e2e_test.py
 ```
